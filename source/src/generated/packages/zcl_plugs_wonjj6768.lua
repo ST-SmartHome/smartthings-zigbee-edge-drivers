@@ -19,4 +19,39 @@ for _, entry in ipairs(registrations(catalog_1, "zcl.plugs", "contracts.families
   entries[#entries + 1] = entry
 end
 
+local catalog_2 = require "contracts.families.zcl.plugs.third_reality_gen3"
+for _, entry in ipairs(registrations(catalog_2, "zcl.plugs.third_reality_gen3", "contracts.families.zcl.plugs.third_reality_gen3")) do
+  entries[#entries + 1] = entry
+end
+
+local catalog_3 = require "contracts.families.zcl.plugs.third_reality_dual"
+for _, entry in ipairs(registrations(catalog_3, "zcl.plugs.third_reality_dual", "contracts.families.zcl.plugs.third_reality_dual")) do
+  entries[#entries + 1] = entry
+end
+
+local catalog_4 = require "contracts.families.zcl.plugs.aqara_h2_uk"
+for _, entry in ipairs(registrations(catalog_4, "zcl.plugs.aqara_h2_uk", "contracts.families.zcl.plugs.aqara_h2_uk")) do
+  entries[#entries + 1] = entry
+end
+
+local catalog_5 = require "contracts.families.zcl.plugs.aqara_h2_outdoor"
+for _, entry in ipairs(registrations(catalog_5, "zcl.plugs.aqara_h2_outdoor", "contracts.families.zcl.plugs.aqara_h2_outdoor")) do
+  entries[#entries + 1] = entry
+end
+
+local catalog_6 = require "contracts.families.zcl.plugs.easyiot_zb_mpl01"
+for _, entry in ipairs(registrations(catalog_6, "zcl.plugs.easyiot_zb_mpl01", "contracts.families.zcl.plugs.easyiot_zb_mpl01")) do
+  entries[#entries + 1] = entry
+end
+
+local catalog_7 = require "contracts.families.zcl.plugs.sonoff_s60zbtpf"
+for _, entry in ipairs(registrations(catalog_7, "zcl.plugs.sonoff_s60zbtpf", "contracts.families.zcl.plugs.sonoff_s60zbtpf")) do
+  entries[#entries + 1] = entry
+end
+
+local catalog_8 = require "contracts.families.zcl.plugs.eyzee_ts011f_gpo"
+for _, entry in ipairs(registrations(catalog_8, "zcl.plugs.eyzee_ts011f_gpo", "contracts.families.zcl.plugs.eyzee_ts011f_gpo")) do
+  entries[#entries + 1] = entry
+end
+
 return entries

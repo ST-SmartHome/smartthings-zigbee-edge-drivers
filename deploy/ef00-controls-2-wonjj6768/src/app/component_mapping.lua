@@ -1,46 +1,52 @@
-local r={}
+local j,h,s,w="main","table","function",{}
 local function g(c)
-if type(c)=="table"then
+if type(c)==h then
 c=c[1]end
 if type(c)~="number"or c%1~=0 or c<1 then
 return nil
 end
 return c
 end
-local function i(f)
-local t,E={},{}if f and f.profile and type(f.profile.components)=="table"then
+local function n(f)
+if f and type(f.get_endpoint)==s then
+return g(f:get_endpoint())or 1
+end
+return 1
+end
+local function k(f)
+local x,J={},{}if f and f.profile and type(f.profile.components)==h then
 for b,_ in pairs(f.profile.components)do
-if type(b)=="string"and b~=""and not E[b]then
-E[b]=true
-t[#t+1]=b
+if type(b)=="string"and b~=""and not J[b]then
+J[b]=true
+x[#x+1]=b
 end
 end
 end
-table.sort(t,function(G,F)
-if G=="main"then
-return F~="main"end
-if F=="main"then
+table.sort(x,function(L,K)
+if L==j then
+return K~=j
+end
+if K==j then
 return false
 end
-return G<F
+return L<K
 end)
-return t
+return x
 end
-local function q(f)
-local u,E={},{}if f and type(f.zigbee_endpoints)=="table"then
-for J,C in pairs(f.zigbee_endpoints)do
-local c=g(J)if c==nil and type(C)=="table"then
-c=g(C.id)end
-if c~=nil and not E[c]then
-E[c]=true
-u[#u+1]=c
+local function v(f)
+local z,J={},{}if f and type(f.zigbee_endpoints)==h then
+for O,H in pairs(f.zigbee_endpoints)do
+local c=g(O)if c==nil and type(H)==h then
+c=g(H.id)end
+if c~=nil and not J[c]then
+J[c]=true
+z[#z+1]=c
 end
 end
 end
-if not E[1]then
-u[#u+1]=1
-end
-table.sort(u)return u
+if #z==0 then
+z[1]=n(f)end
+table.sort(z)return z
 end
 local function e(a,d,c,b)
 c=g(c)if c==nil or type(b)~="string"or b==""then
@@ -50,51 +56,56 @@ a[c]=b
 d[b]=c
 return true
 end
-local function w(f,m,a,d)
-if type(m)~="function"then
+local function B(f,q,a,d)
+if type(q)~=s then
 return
 end
-for _,b in ipairs(i(f))do
-local c=g(m(f,b))if c~=nil then
+for _,b in ipairs(k(f))do
+local c=g(q(f,b))if c~=nil then
 e(a,d,c,b)end
 end
 end
-local function y(f,o,a,d)
-if type(o)~="function"then
+local function D(f,t,a,d)
+if type(t)~=s then
 return
 end
-for _,c in ipairs(q(f))do
-local b=o(f,c)if type(b)=="string"and b~=""then
+for _,c in ipairs(v(f))do
+local b=t(f,c)if type(b)=="string"and b~=""then
 e(a,d,c,b)end
 end
 end
-local function A(f,h,z,B)
-local v,s,j,a,d=type(h)=="table"and h.component_map or nil,type(h)=="table"and h.component_to_endpoint_map or nil,type(h)=="table"and h.endpoint_to_component_map or nil,{},{}
+local function F(f,i,E,G)
+local A,l,m,a,d=type(i)==h and i.component_map or nil,type(i)==h and i.component_to_endpoint_map or nil,type(i)==h and i.endpoint_to_component_map or nil,{},{}
 
 
-if type(v)=="table"then
-for c,b in pairs(v)do
+if type(A)==h then
+for c,b in pairs(A)do
 e(a,d,c,b)end
 end
-if type(s)=="table"then
-for b,c in pairs(s)do
+if type(l)==h then
+for b,c in pairs(l)do
 e(a,d,c,b)end
 end
-if type(j)=="table"then
-for c,b in pairs(j)do
+if type(m)==h then
+for c,b in pairs(m)do
 e(a,d,c,b)end
 end
-if type(h)=="table"and type(h.zcl_clusters)=="table"then
-for _,D in ipairs(h.zcl_clusters)do
-if type(D)=="table"then
-e(a,d,D.endpoint,D.component)end
+if type(i)==h and type(i.zcl_clusters)==h then
+for _,I in ipairs(i.zcl_clusters)do
+if type(I)==h then
+e(a,d,I.endpoint,I.component)end
 end
 end
-w(f,z,a,d)y(f,B,a,d)local n={}for _,b in ipairs(i(f))do
+B(f,E,a,d)D(f,G,a,d)if type(l)==h then
+for b,c in pairs(l)do
+c=g(c)if c~=nil then d[b]=c end
+end
+end
+local r={}for _,b in ipairs(k(f))do
 if d[b]==nil then
 local c
-if b=="main"then
-c=a[1]==nil and 1 or nil
+if b==j then
+local y=n(f)c=a[y]==nil and y or nil
 else
 c=g(tonumber(b:match"(%d+)$"))if c~=nil and a[c]~=nil then
 c=nil
@@ -102,58 +113,57 @@ end
 end
 if c~=nil then
 e(a,d,c,b)else
-n[#n+1]=b
+r[#r+1]=b
 end
 end
 end
-local p={}for _,c in ipairs(q(f))do
+local u={}for _,c in ipairs(v(f))do
 if a[c]==nil then
-p[#p+1]=c
+u[#u+1]=c
 end
 end
-for H,b in ipairs(n)do
-local c=p[H]if c==nil then
+for M,b in ipairs(r)do
+local c=u[M]if c==nil then
 break
 end
 e(a,d,c,b)end
-if d.main==nil and a[1]==nil then
-e(a,d,1,"main")elseif a[1]==nil then
-a[1]="main"end
+local y=n(f)if d.main==nil and a[y]==nil then
+e(a,d,y,j)elseif a[y]==nil then
+a[y]=j
+end
 return a,d
 end
-function r.sorted_profile_component_ids(f)
-return i(f)
+function w.sorted_profile_component_ids(f)
+return k(f)
 end
-function r.apply(f,h)
-local k,l=type(h)=="table"and h.component_to_endpoint or nil,type(h)=="table"and h.endpoint_to_component or nil
+function w.apply(f,i)
+local o,p=type(i)==h and i.component_to_endpoint or nil,type(i)==h and i.endpoint_to_component or nil
 
-local m,o=type(k)=="function"and k or nil,type(l)=="function"and l or nil
+local q,t=type(o)==s and o or nil,type(p)==s and p or nil
 
-local a,d=A(f,h,m,o)if m~=nil then
-f:set_component_to_endpoint_fn(function(x,b)
-local c=g(m(x,b))if c~=nil then
+local a,d=F(f,i,q,t)if q~=nil then
+f:set_component_to_endpoint_fn(function(C,b)
+local c=g(q(C,b))if c~=nil then
 return c
 end
-c=d[b]or 1
-return c
+c=d[b]or n(f)return c
 end)
 else
 f:set_component_to_endpoint_fn(function(_,b)
-local c=d[b]or 1
-return c
+local c=d[b]or n(f)return c
 end)
 end
-if o~=nil then
-f:set_endpoint_to_component_fn(function(x,c)
-local b=o(x,c)if type(b)=="string"and b~=""then
+if t~=nil then
+f:set_endpoint_to_component_fn(function(C,c)
+local b=t(C,c)if type(b)=="string"and b~=""then
 return b
 end
-return a[c]or"main"
+return a[c]or j
 end)
 else
 f:set_endpoint_to_component_fn(function(_,c)
-return a[c]or"main"
+return a[c]or j
 end)
 end
 end
-return r
+return w

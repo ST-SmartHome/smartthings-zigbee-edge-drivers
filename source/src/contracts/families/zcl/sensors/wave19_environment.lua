@@ -4,6 +4,7 @@
 --   src/devices/plaid.ts:9-45
 
 local zcl = require "protocol.zcl"
+local versioned_battery = require "contracts.helpers.versioned_battery"
 local emit = require "capabilities.events.all"
 local device_helpers = require "contracts.helpers.family"
 local fp = device_helpers.create_fingerprint
@@ -77,7 +78,7 @@ local function configure_heiman(driver, device)
   local unix_time = os.time()
   local zigbee_time = math.max(0, unix_time - 946684800)
   send_time_write(device, 0x0001, data_types.Bitmap8(3))
-  send_time_write(device, 0x0000, data_types.Uint32(zigbee_time))
+  send_time_write(device, 0x0000, data_types.UtcTime(zigbee_time))
   send_time_write(device, 0x0002, data_types.Int32(local_timezone_offset(unix_time)))
 end
 
@@ -859,7 +860,7 @@ local function ias_notification_motion(endpoint, timed, mask)
     end, emit=function(device, active)
       if timed then
         local previous = device:get_field("__core_ias_motion_timer")
-        if previous then previous:cancel() end
+        if previous then device.thread:cancel_timer(previous) end
         device:set_field("__core_ias_motion_timer",device.thread:call_with_delay(90,function()
           device:set_field("__core_ias_motion_timer",nil)
           device:emit_event(caps.motionSensor.motion.inactive())
@@ -1397,6 +1398,7 @@ local thirdreality_3rms_core = {
     passive_voltage(1),
   },
 }
+versioned_battery.apply(thirdreality_3rms_core, "thirdreality_3rms")
 register(thirdreality_3rms_core, {
   fp("THIRDREALITY","3RMS16BZ"),
 })
@@ -2237,7 +2239,7 @@ local aqara_high_precision_core = {
         if type(value)=="table" then value=value.value end
         if value~=1 then return end
         local previous=device:get_field("__aqara_high_precision_timer")
-        if previous then previous:cancel() end
+        if previous then device.thread:cancel_timer(previous) end
         local interval=device:get_field("__aqara_high_precision_interval") or 60
         device:set_field("__aqara_high_precision_timer",device.thread:call_with_delay(interval+2,function()
           device:set_field("__aqara_high_precision_timer",nil)
@@ -2251,7 +2253,7 @@ local aqara_high_precision_core = {
       read_only=true,read_on_configure=true,
       handler=function(device,value)
         if type(value)=="table" then value=value.value end
-        device:set_field("__aqara_high_precision_interval",value)
+        device:set_field("__aqara_high_precision_interval",value,{persist=true})
       end,
     }),
     zcl.cluster_attribute(0x0001,0x0020,{

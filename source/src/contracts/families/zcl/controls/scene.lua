@@ -2,6 +2,7 @@ local zcl = require "protocol.zcl"
 local device_helpers = require "contracts.helpers.family"
 local emit = require "capabilities.events.all"
 local capabilities = require "st.capabilities"
+local is_callable = require("runtime.capability_support").is_callable
 local device_management = require "st.zigbee.device_management"
 
 local device_definitions, register_device_definition = device_helpers.definition_registry()
@@ -32,6 +33,7 @@ local scene_remote_4 = {
   button_actions = { "pushed" },
   advanced_remote = true,
   button_count = 4,
+  tuya_action_value_offset = 3,
   tuya_action_map = {
     [1] = "scene_1",
     [2] = "scene_2",
@@ -226,7 +228,7 @@ local function emit_candeo_actions(device, actions)
     emit_component_event(device, component_id, remote_event)
 
     local button_builder = item.button_event and capabilities.button and capabilities.button.button[item.button_event] or nil
-    if type(button_builder) == "function" then
+    if is_callable(button_builder) then
       emit_component_event(device, component_id, button_builder({ state_change = true }))
       zcl.schedule_battery_refresh_after_button(device)
     end
@@ -238,6 +240,12 @@ local function candeo_rotary_command()
     name = "candeo_rotary_action",
     command_id = 0x01,
     command_extractor = function(zb_rx)
+      local body = zb_rx.body and zb_rx.body.zcl_body
+      local bytes = body and body.body_bytes
+      if type(bytes) == "string" then
+        if #bytes ~= 4 then return nil end
+        return { field1 = bytes:byte(1), field2 = bytes:byte(2), field3 = bytes:byte(3), field4 = bytes:byte(4) }
+      end
       return {
         field1 = body_member_value(zb_rx, "field1"),
         field2 = body_member_value(zb_rx, "field2"),

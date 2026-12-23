@@ -15,6 +15,27 @@ local dimmer_light = {
   },
 }
 
+local nordtronic_remote = {
+  profile = "controllers-nordtronic-98426061", magic_packet = false,
+  advanced_remote = true, unprefixed_remote_actions = true,
+  remote_action_emit_name = "nordtronic98426061Action",
+  zcl_clusters = {
+    zcl.cluster_attribute(1, 0x21, {
+      name = "battery", endpoint = 1, data_type = data_types.Uint8,
+      read_only = true, read_on_configure = true, scale = 2,
+      minimum_interval = 3600, maximum_interval = 65000, reportable_change = 10,
+      from_device = function(value) if value >= 0 and value <= 100 then return value end end,
+      emit = function(_, value) return capabilities.battery.battery(math.floor(value + 0.5)) end,
+    }),
+  },
+  configure = function(driver, device)
+    local management = require "st.zigbee.device_management"
+    for _, cluster in ipairs({6, 8, 0x0300}) do
+      device:send(management.build_bind_request(device, cluster, driver.environment_info.hub_zigbee_eui, 1))
+    end
+  end,
+}
+
 local cct_light = {
   profile = "lights-color-temperature",
   zcl_clusters = {
@@ -128,7 +149,8 @@ local function livarno_led_sender(device, mapping, value, context)
   local name = mapping.name
   if name == "color_temperature" then
     local mired = math.max(153, math.min(500, math.floor(1000000 / value + 0.5)))
-    local encoded = math.floor((500 - mired) * 254 / 346 + 0.5)
+    local encoded =  device:get_manufacturer() == "_TZ3210_iystcadi" and mired
+      or math.floor((500 - mired) * 254 / 346 + 0.5)
     zcl.send_raw_cluster_command(device, 0x0300, 0xF0, string.char(0), endpoint)
     zcl.send_raw_cluster_command(device, 0x0300, 0x0A, string.char(encoded % 256, math.floor(encoded / 256), 0, 0, 0, 0), endpoint)
     zcl.send_raw_cluster_command(device, 0x0008, 0x00, string.char(brightness, 0, 0, 0, 0), endpoint)
@@ -213,40 +235,52 @@ local lidl_livarno_rgbcct = {
   end,
 }
 
+local two = require "contracts.helpers.ts0505b_two"
 local tuya_ts0505b_two = {
   profile = "lights-tuya-ts0505b-two",
+  component_to_endpoint_map = {main = 1},
   auto_on_before_light_command = false,
+  initial_custom_state_query = false,
   color_temperature_range = { minimum = 2000, maximum = 6536 },
   zcl_clusters = {
-    zcl.switch({ endpoint = 1, configure_reporting = false }),
-    zcl.level({ endpoint = 1, configure_reporting = false }),
-    zcl.color_temperature({ endpoint = 1, configure_reporting = false }),
-    zcl.color_hue({ endpoint = 1, configure_reporting = false }),
-    zcl.color_saturation({ endpoint = 1, configure_reporting = false }),
-    zcl.color({ endpoint = 1 }),
+    zcl.switch({endpoint = 1, configure_reporting = false, suppress_optimistic_state = true,
+      sender = two.send, from_device = two.receive}),
+    zcl.level({endpoint = 1, configure_reporting = false, suppress_optimistic_state = true,
+      sender = two.send, from_device = two.receive}),
+    zcl.color_temperature({endpoint = 1, configure_reporting = false, suppress_optimistic_state = true,
+      sender = two.send, from_device = two.receive}),
+    zcl.color_hue({endpoint = 1, configure_reporting = false, suppress_optimistic_state = true,
+      sender = two.send, from_device = two.receive}),
+    zcl.color_saturation({endpoint = 1, configure_reporting = false, suppress_optimistic_state = true,
+      sender = two.send, from_device = two.receive}),
+    zcl.color({endpoint = 1, suppress_optimistic_state = true, sender = two.send}),
     zcl.cluster_attribute(0x0008, 0xF000, {
       name = "ts0505b_two_tuya_brightness", endpoint = 1, data_type = data_types.Uint16,
-      read_only = true, emit = emit.level(),
-      from_device = function(value) return math.floor(value / 10 + 0.5) end,
+      read_only = true, emit = emit.level(), from_device = two.receive,
+    }),
+    zcl.cluster_attribute(0x0300, 0x0008, {
+      name = "ts0505b_two_color_mode", endpoint = 1, data_type = data_types.Enum8,
+      read_only = true, from_device = two.receive,
+    }),
+    zcl.cluster_attribute(0x0008, 0x000F, {
+      name = "ts0505b_two_dim_to_warm", endpoint = 1, data_type = data_types.Bitmap8,
+      emit = emit.ts0505bTwoDimToWarm(), from_device = two.receive,
+      suppress_optimistic_state = true, sender = two.send,
     }),
     zcl.cluster_attribute(0x0003, 0xFFFF, {
       name = "ts0505b_two_effect", endpoint = 1, write_only = true,
-      emit = emit.ts0505bTwoEffect(), sender = ts0505b_setting_sender,
+      suppress_optimistic_state = true, sender = two.send,
     }),
     zcl.cluster_attribute(0x0300, 0xFFFE, {
       name = "ts0505b_two_do_not_disturb", endpoint = 1, write_only = true,
-      emit = emit.ts0505bTwoDoNotDisturb(), sender = ts0505b_setting_sender,
+      suppress_optimistic_state = true, sender = two.send,
     }),
     zcl.cluster_attribute(0x0300, 0xFFFD, {
       name = "ts0505b_two_color_power_on_behavior", endpoint = 1, write_only = true,
-      emit = emit.ts0505bTwoColorPowerBehavior(), sender = ts0505b_setting_sender,
+      suppress_optimistic_state = true, sender = two.send,
     }),
   },
-  configure = function(_, device)
-    zcl.read_mapping(device, zcl.cluster_attribute(0x0300, 0x400A, { endpoint = 1 }))
-    zcl.read_mapping(device, zcl.cluster_attribute(0x0300, 0x400B, { endpoint = 1 }))
-    zcl.read_mapping(device, zcl.cluster_attribute(0x0300, 0x400C, { endpoint = 1 }))
-  end,
+  configure = two.configure,
   runtime_start = function(device)
     device:emit_component_event({ id = "main" }, capabilities.colorTemperature.colorTemperatureRange({
       value = { minimum = 2000, maximum = 6536 }, unit = "K",
@@ -380,7 +414,7 @@ register_device_definition(color_light, device_helpers.create_fingerprints("TS05
 }))
 
 register_device_definition(color_cct_light, device_helpers.create_fingerprints("TS0505A", {
-  "_TZ3000_sosdczdl",
+  
   "_TZ3000_odygigth",
   "_TZ3000_kdpxju99",
   "_TZ3000_dbou1ap4",
@@ -410,6 +444,7 @@ register_device_definition(lidl_livarno_rgbcct, {
 
 register_device_definition(tuya_ts0505b_two, {
   device_helpers.create_fingerprint("_TZ3210_it1u8ahz", "TS0505B"),
+  device_helpers.create_fingerprint("_TZB210_azjhlyvy", "TS0505B"),
 })
 
 register_device_definition(tuya_ts0505b_1_light, device_helpers.create_fingerprints("TS0505B", {
@@ -518,12 +553,12 @@ register_device_definition(dimmer_light, {
   device_helpers.create_fingerprint("Sunricher", "DIM Lighting"),
 })
 
-register_device_definition(dimmer_light, {
+register_device_definition(nordtronic_remote, {
   device_helpers.create_fingerprint("Nordtronic", "98426061"),
   device_helpers.create_fingerprint("Nordtronic A/S", "98426061"),
 })
 
-register_device_definition(dimmer_light, {
+register_device_definition(nordtronic_remote, {
   device_helpers.create_fingerprint("Nordtronic", "WSZ 98426061"),
   device_helpers.create_fingerprint("Nordtronic A/S", "WSZ 98426061"),
 })
@@ -586,6 +621,20 @@ register_device_definition(color_cct_light, {
   device_helpers.create_fingerprint("Candeo", "C-ZB-LC20v2-RGBW"),
 })
 
+local tuya_ts0505a_led = {
+  profile = "lights-color-temperature-color",
+  auto_on_before_light_command = false,
+  color_temperature_range = lidl_livarno_rgbcct.color_temperature_range,
+  runtime_start = lidl_livarno_rgbcct.runtime_start,
+  zcl_clusters = {},
+}
+for index = 1, 8 do
+  tuya_ts0505a_led.zcl_clusters[index] = lidl_livarno_rgbcct.zcl_clusters[index]
+end
+register_device_definition(tuya_ts0505a_led, {
+  device_helpers.create_fingerprint("_TZ3000_sosdczdl", "TS0505A"),
+})
+
 -- ZCL REPORTING CAPABILITIES BEGIN
 zcl.attach_reporting_capabilities(device_definitions, {
   {1, "rpt-tmf"},
@@ -613,8 +662,8 @@ zcl.attach_reporting_capabilities(device_definitions, {
   {25, "rpt-tmf"},
   {26, "rpt-tmf"},
   {27, "rpt-tmf"},
-  {28, "rpt-tmf"},
-  {29, "rpt-tmf"},
+  {28, "rpt-zwl"},
+  {29, "rpt-zwl"},
   {30, "rpt-tmf"},
   {31, "rpt-txx"},
   {32, "rpt-txx"},
@@ -626,6 +675,18 @@ zcl.attach_reporting_capabilities(device_definitions, {
   {38, "rpt-tkj"},
 })
 -- ZCL REPORTING CAPABILITIES END
+
+-- ZCL REPORTING POSTLUDE
+-- Copy the final reporting/profile contract into the exact WZ5 variant.
+for _, entry in ipairs(device_definitions) do
+  for _, fingerprint in ipairs(entry.fingerprints) do
+    if fingerprint.manufacturer == "_TZB210_3zfp8mki" and fingerprint.model == "TS0505B" then
+      entry.device_variants = {{manufacturer = fingerprint.manufacturer, model = fingerprint.model,
+        endpoint = 1, server_clusters = {0x0300}, absent_server_clusters = {},
+        definition = require("contracts.helpers.wz5_led").create(entry)}}
+    end
+  end
+end
 
 return {
   id = "zcl.lights.lights",

@@ -59,7 +59,7 @@ end
 
 local soil_t10_h1 = {
 
-  tuya.dp_temperature(5, { emit = emit.temperature("C"), scale = 10, read_only = true }),
+  tuya.dp_temperature(5, { emit = emit.temperature("C"), converter = converter.signed_number_pair(10), read_only = true }),
 
   tuya.dp_soil_moisture(3, { emit = emit.soil_moisture(), read_only = true }),
 
@@ -170,7 +170,7 @@ register_sensor_definition({
 
 local soil_t100_h1 = {
 
-  tuya.dp_temperature(5, { emit = emit.temperature("C"), scale = 1, read_only = true }),
+  tuya.dp_temperature(5, { emit = emit.temperature("C"), converter = converter.signed_number_pair(1), read_only = true }),
 
   tuya.dp_soil_moisture(3, { emit = emit.soil_moisture(), read_only = true }),
 
@@ -232,7 +232,7 @@ register_sensor_definition({
 
 local soil_t10_h1_ec = {
 
-  tuya.dp_temperature(5, { emit = emit.temperature("C"), scale = 10, read_only = true }),
+  tuya.dp_temperature(5, { emit = emit.temperature("C"), converter = converter.signed_number_pair(10), read_only = true }),
 
   tuya.dp_soil_moisture(3, { emit = emit.soil_moisture(), read_only = true }),
 
@@ -342,7 +342,7 @@ local soil_t10_h1_alarm = {
 
   tuya.dp_soil_moisture(3, { emit = emit.soil_moisture(), read_only = true }),
 
-  tuya.dp_temperature(5, { emit = emit.temperature("C"), scale = 10, read_only = true }),
+  tuya.dp_temperature(5, { emit = emit.temperature("C"), converter = converter.signed_number_pair(10), read_only = true }),
 
   tuya.dp_enum(14, {
     name = "battery_state",
@@ -440,7 +440,7 @@ local soil_t10_h1_illum = {
 
   tuya.dp_soil_moisture(3, { emit = emit.soil_moisture(), read_only = true }),
 
-  tuya.dp_temperature(5, { emit = emit.temperature("C"), scale = 10, read_only = true }),
+  tuya.dp_temperature(5, { emit = emit.temperature("C"), converter = converter.signed_number_pair(10), read_only = true }),
 
   tuya.dp_enum(9, {
     name = "temperature_unit",
@@ -474,7 +474,7 @@ register_sensor_definition({
 
 local soil_t10_h1_air_illum = {
 
-  tuya.dp_temperature(5, { emit = emit.temperature("C"), scale = 10, read_only = true }),
+  tuya.dp_temperature(5, { emit = emit.temperature("C"), converter = converter.signed_number_pair(10), read_only = true }),
 
   tuya.dp_humidity(101, { emit = emit.humidity(), scale = 1, read_only = true }),  -- 공기습도 → 표준 capa
 
@@ -493,7 +493,7 @@ local soil_t10_h1_air_illum = {
     })),
   }),
 
-  tuya.dp_numeric(103, { name = "humidity_calibration", emit = emit.humidityCalibrationZs301z() }),
+  tuya.dp_humidity_calibration(103, { emit = emit.humidityCalibrationZs301z() }),
 
   tuya.dp_report_interval(104, { emit = emit.zs301ReportInterval() }),
 
@@ -516,12 +516,12 @@ register_sensor_definition({
 
 
 
--- Z2M: _TZE200_wqashyqo (ZG-303Z)
+-- Z2M: _TZE200_wqashyqo / _TZD200_7khnomgh (ZG-303Z / HS303Z)
 
 
 local soil_t10_h1_air_warning = {
 
-  tuya.dp_temperature(103, { emit = emit.temperature("C"), scale = 10, read_only = true }),
+  tuya.dp_temperature(103, { emit = emit.temperature("C"), converter = converter.signed_number_pair(10), read_only = true }),
 
   tuya.dp_humidity(109, { emit = emit.humidity(), scale = 1, read_only = true }),  -- 공기습도 → 표준 capa
 
@@ -556,13 +556,79 @@ local soil_t10_h1_air_warning = {
 
 
 
-register_sensor_definition({
+-- hobeian.ts:1358-1403. Only the TS0601 pair uses this contract.
+local soil_zg303z = {
   profile = "sensors-soil-temp-humidity-moisture-battery-warning",
   datapoints = soil_t10_h1_air_warning,
+  named_datapoints = true,
   query_on_configure = false,
-}, {
+  initial_custom_state_query = false,
+  refresh_state_query = true,
+  capability_commands = {
+    { capability_id = "concertmirror08464.zg303SoilCalibration", command_name = "setSoilCalibration",
+      argument_name = "soilCalibration", mapping_name = "soil_calibration" },
+    { capability_id = "concertmirror08464.tempCalibrationSoilWarnC2", command_name = "setCaprvctgpgoubsacohqfcrq",
+      argument_name = "caprvctgpgoubsacohqfcrq", mapping_name = "temperature_calibration" },
+    { capability_id = "concertmirror08464.humidityCalibrationSoilWarning30", command_name = "setCapllnskkvcohtuzxhesiem",
+      argument_name = "capllnskkvcohtuzxhesiem", mapping_name = "humidity_calibration" },
+    { capability_id = "concertmirror08464.zg303TemperatureUnit", command_name = "setTemperatureUnit",
+      argument_name = "temperatureUnit", mapping_name = "temperature_unit" },
+    { capability_id = "concertmirror08464.zg303SoilWarning", command_name = "setSoilWarning",
+      argument_name = "soilWarning", mapping_name = "soil_warning" },
+    { capability_id = "concertmirror08464.zg303TemperatureSampling", command_name = "setTemperatureSampling",
+      argument_name = "temperatureSampling", mapping_name = "temperature_sampling" },
+    { capability_id = "concertmirror08464.zg303SoilSampling", command_name = "setSoilSampling",
+      argument_name = "soilSampling", mapping_name = "soil_sampling" },
+  },
+}
+
+do
+  local ranges = {
+    [102] = {-30, 30}, [104] = {-20, 20, 10}, [105] = {-30, 30},
+    [110] = {0, 100}, [111] = {5, 3600}, [112] = {5, 3600},
+  }
+  local function invalid(_, value, item, context)
+    if context.component_id and context.component_id ~= "main" then return true end
+    if item.dp == 106 then return value ~= "celsius" and value ~= "fahrenheit" end
+    local r = ranges[item.dp]
+    if not r or type(value) ~= "number" or value ~= value then return true end
+    local n = value * (r[3] or 1)
+    return n < r[1] or n > r[2] or math.floor(n + 0.5) / (r[3] or 1) ~= value
+  end
+  for _, item in ipairs(soil_zg303z.datapoints) do
+    item.component = "main"
+    if not item.read_only then
+      item.command_id, item.transaction = 0x00, 0x0100
+      item.skip, item.suppress_optimistic_state = invalid, true
+    end
+  end
+end
+
+-- ZHC tuya.fz.datapoints also receives dataReportAlt. Common EF00
+-- dispatch handles 0x01, 0x02, 0x05 and 0x06, but not this carrier.
+soil_zg303z.zigbee_message_handler = function(device, msg)
+  local address = msg.address_header
+  local header = msg.body and msg.body.zcl_header
+  if not header or header.cmd.value ~= 0x0A or address.cluster.value ~= 0xEF00
+      or address.profile.value ~= 0x0104 or address.src_endpoint.value ~= device:get_endpoint(0xEF00) then return end
+  local frame = header.frame_ctrl.value
+  if frame ~= 0x09 and frame ~= 0x19 then return end
+  local peer = device:get_short_address()
+  if type(peer) == "string" then peer = tonumber(peer, 16) end
+  if peer ~= address.src_addr.value then return end
+  local packet = tuya.parse_datapoint_report(msg)
+  if not packet then return end
+  for _, item in ipairs(packet.datapoints) do
+    tuya.apply_datapoint_mapping(device, item, soil_zg303z.datapoints, {
+      frame = packet, endpoint = packet.endpoint, component_id = "main",
+    })
+  end
+end
+
+register_sensor_definition(soil_zg303z, {
 
   device_helpers.create_fingerprint("_TZE200_wqashyqo", "TS0601"),
+  device_helpers.create_fingerprint("_TZD200_7khnomgh", "TS0601"),
 
 })
 
@@ -629,7 +695,7 @@ register_sensor_definition({
 
 local soil_t10_h1_air_dry = {
 
-  tuya.dp_temperature(5, { emit = emit.temperature("C"), scale = 10, read_only = true }),
+  tuya.dp_temperature(5, { emit = emit.temperature("C"), converter = converter.signed_number_pair(10), read_only = true }),
 
   tuya.dp_humidity(109, { emit = emit.humidity(), scale = 1, read_only = true }),
 
@@ -666,7 +732,7 @@ local soil_t10_h1_air_dry = {
 
 local soil_t10_h1_dry = {
 
-  tuya.dp_temperature(5, { emit = emit.temperature("C"), scale = 10, read_only = true }),
+  tuya.dp_temperature(5, { emit = emit.temperature("C"), converter = converter.signed_number_pair(10), read_only = true }),
 
   tuya.dp_soil_moisture(3, { emit = emit.soil_moisture(), read_only = true }),
 
@@ -746,8 +812,7 @@ local soil_t10_h1_air_illum_warning = {
 
   tuya.dp_soil_moisture(3, { emit = emit.zs300zSoilMoisture(), read_only = true }),
 
-  tuya.dp_illuminance(102, { emit = emit.illuminance(), read_only = true,
-    converter = converter.from_only(function(value) return value * 10 end) }),
+  tuya.dp_illuminance(102, { emit = emit.illuminance(), read_only = true }),
 
   tuya.dp_enum(14, {
     name = "battery_state",
@@ -825,7 +890,7 @@ register_sensor_definition({
 
 local soil_t10_h1_air_illum_fertility = {
 
-  tuya.dp_temperature(5, { emit = emit.temperature("C"), scale = 10, read_only = true }),
+  tuya.dp_temperature(5, { emit = emit.temperature("C"), converter = converter.signed_number_pair(10), read_only = true }),
 
   tuya.dp_humidity(101, { emit = emit.humidity(), scale = 1, read_only = true }),
 
@@ -878,7 +943,7 @@ register_sensor_definition({
 
 local soil_t10_h1_air_illum_fertility_cal = {
 
-  tuya.dp_temperature(5, { emit = emit.temperature("C"), scale = 10, read_only = true }),
+  tuya.dp_temperature(5, { emit = emit.temperature("C"), converter = converter.signed_number_pair(10), read_only = true }),
 
   tuya.dp_humidity(101, { emit = emit.humidity(), scale = 1, read_only = true }),
 

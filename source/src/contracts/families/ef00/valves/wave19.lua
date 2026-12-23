@@ -129,8 +129,7 @@ end
 
 local function get_field(device, key)
   if type(device) == "table" and type(device.get_field) == "function" then
-    local value = device:get_field(key)
-    if value ~= nil then return value end
+    return device:get_field(key)
   end
   local fields = field_table(device)
   return fields ~= nil and fields[key] or nil
@@ -159,6 +158,7 @@ local LIDL_TIME_LEFT_FIELD = "__wave19_lidl_time_left"
 local LIDL_SCHEDULE_MODE_FIELD = "__wave19_lidl_schedule_mode"
 local LIDL_SCHEDULE_PERIODIC_FIELD = "__wave19_lidl_schedule_periodic"
 local LIDL_SCHEDULE_TIMER_FIELD = "__wave19_lidl_schedule_timer"
+local LIDL_ACTIVE_SLOT_FIELD = "__wave19_lidl_active_slot"
 local LIDL_RESET_SCHEDULED_FIELD = "__wave19_lidl_initial_frost_reset_scheduled"
 
 local function weekday_field(day)
@@ -175,7 +175,7 @@ local slot_words = { "One", "Two", "Three", "Four", "Five", "Six" }
 
 local function cancel_lidl_timer(device)
   local timer = get_field(device, LIDL_SCHEDULE_TIMER_FIELD)
-  if timer ~= nil and type(timer.cancel) == "function" then timer:cancel() end
+  if timer ~= nil then device.thread:cancel_timer(timer) end
   set_field(device, LIDL_SCHEDULE_TIMER_FIELD, nil, false)
 end
 
@@ -207,12 +207,27 @@ local function start_lidl_minute_timer(device, minutes)
 end
 
 local function scheduled_slot_now(device)
-  if get_field(device, LIDL_SCHEDULE_MODE_FIELD) == "OFF" then return nil end
+  if get_field(device, LIDL_SCHEDULE_MODE_FIELD) == "OFF" then
+    set_field(device, LIDL_ACTIVE_SLOT_FIELD, nil, false)
+    return nil
+  end
+  local active = get_field(device, LIDL_ACTIVE_SLOT_FIELD)
+  if active ~= nil then
+    if os.time() < active.ends_at and get_field(device, slot_field(active.slot, "enabled")) == "ON" then
+      return active.slot
+    end
+    set_field(device, LIDL_ACTIVE_SLOT_FIELD, nil, false)
+  end
   local now = os.date("*t")
   for slot = 1, 6 do
     if get_field(device, slot_field(slot, "enabled")) == "ON"
       and get_field(device, slot_field(slot, "start_hour")) == now.hour
       and get_field(device, slot_field(slot, "start_minute")) == now.min then
+      local timer = get_field(device, slot_field(slot, "timer")) or 1
+      local pause = get_field(device, slot_field(slot, "pause")) or 0
+      local iterations = get_field(device, slot_field(slot, "iterations")) or 1
+      set_field(device, LIDL_ACTIVE_SLOT_FIELD,
+        { slot = slot, ends_at = os.time() + (timer * iterations + pause * (iterations - 1)) * 60 }, false)
       return slot
     end
   end
@@ -261,6 +276,12 @@ add(lidl, tuya.dp_binary(1, {
   emit = emit_watering_state,
   suppress_optimistic_state = true,
   transaction = 1,
+  to_device = function(value, device)
+    if value == "off" or value == false then
+      set_field(device, LIDL_ACTIVE_SLOT_FIELD, nil, false)
+    end
+    return value == "on" or value == true
+  end,
 }))
 add(lidl, numeric(5, "lidl_psbzs_timer", "lidlPsbzsTimer", false))
 add(lidl, tuya.dp_numeric(6, {
@@ -293,11 +314,11 @@ local function decode_schedule(value, device)
   if mode == nil or schedule_value == nil then return nil end
   local is_weekday = mode == 0
   local schedule_mode = schedule_value == 0 and "OFF" or (is_weekday and "WEEKDAY" or "PERIODIC")
-  set_field(device, LIDL_SCHEDULE_MODE_FIELD, schedule_mode, false)
-  set_field(device, LIDL_SCHEDULE_PERIODIC_FIELD, is_weekday and 0 or schedule_value, false)
+  set_field(device, LIDL_SCHEDULE_MODE_FIELD, schedule_mode, true)
+  set_field(device, LIDL_SCHEDULE_PERIODIC_FIELD, is_weekday and 0 or schedule_value, true)
   for index, day in ipairs(day_names) do
-    local enabled = is_weekday and bit32.band(schedule_value, 2 ^ (index - 1)) ~= 0
-    set_field(device, weekday_field(day), enabled and "ON" or "OFF", false)
+    local enabled = is_weekday and  ( (schedule_value ) & (  2 ^ (index - 1 ) )) ~= 0
+    set_field(device, weekday_field(day), enabled and "ON" or "OFF", true)
   end
   return { mode = schedule_mode, periodic = is_weekday and 0 or schedule_value }
 end
@@ -352,7 +373,7 @@ local function decode_slot(value, device, slot)
     pause = clamp((byte_at(value, 7) or 0) * 60 + (byte_at(value, 8) or 0), 0, 599),
     iterations = clamp(byte_at(value, 10), 1, 9),
   }
-  for field, item in pairs(decoded) do set_field(device, slot_field(slot, field), item, false) end
+  for field, item in pairs(decoded) do set_field(device, slot_field(slot, field), item, true) end
   return decoded
 end
 
@@ -378,20 +399,20 @@ local function schedule_periodic_writer(device, value)
   if numeric_value == nil or numeric_value < 0 or numeric_value > 7 then return nil end
   numeric_value = math.floor(numeric_value)
   local mode = numeric_value > 0 and 1 or 0
-  set_field(device, LIDL_SCHEDULE_PERIODIC_FIELD, numeric_value, false)
-  set_field(device, LIDL_SCHEDULE_MODE_FIELD, numeric_value > 0 and "PERIODIC" or "OFF", false)
+  set_field(device, LIDL_SCHEDULE_PERIODIC_FIELD, numeric_value, true)
+  set_field(device, LIDL_SCHEDULE_MODE_FIELD, numeric_value > 0 and "PERIODIC" or "OFF", true)
   return { { dp = 107, datatype = tuya.DP_TYPE_RAW, value = string.char(mode, numeric_value) } }
 end
 
 local function weekday_writer(day)
   return function(device, value)
     if value ~= "ON" and value ~= "OFF" then return nil end
-    set_field(device, weekday_field(day), value, false)
+    set_field(device, weekday_field(day), value, true)
     local mask = 0
     for index, name in ipairs(day_names) do
       if get_field(device, weekday_field(name)) == "ON" then mask = mask + 2 ^ (index - 1) end
     end
-    set_field(device, LIDL_SCHEDULE_MODE_FIELD, mask == 0 and "OFF" or "WEEKDAY", false)
+    set_field(device, LIDL_SCHEDULE_MODE_FIELD, mask == 0 and "OFF" or "WEEKDAY", true)
     return { { dp = 107, datatype = tuya.DP_TYPE_RAW, value = string.char(0, mask) } }
   end
 end
@@ -423,12 +444,12 @@ local function slot_writer(slot, changed_field)
 
     start_hour, start_minute = math.floor(start_hour), math.floor(start_minute)
     timer, pause, iterations = math.floor(timer), math.floor(pause), math.floor(iterations)
-    set_field(device, slot_field(slot, "enabled"), enabled, false)
-    set_field(device, slot_field(slot, "start_hour"), start_hour, false)
-    set_field(device, slot_field(slot, "start_minute"), start_minute, false)
-    set_field(device, slot_field(slot, "timer"), timer, false)
-    set_field(device, slot_field(slot, "pause"), pause, false)
-    set_field(device, slot_field(slot, "iterations"), iterations, false)
+    set_field(device, slot_field(slot, "enabled"), enabled, true)
+    set_field(device, slot_field(slot, "start_hour"), start_hour, true)
+    set_field(device, slot_field(slot, "start_minute"), start_minute, true)
+    set_field(device, slot_field(slot, "timer"), timer, true)
+    set_field(device, slot_field(slot, "pause"), pause, true)
+    set_field(device, slot_field(slot, "iterations"), iterations, true)
     return { {
       dp = 100 + slot,
       datatype = tuya.DP_TYPE_RAW,

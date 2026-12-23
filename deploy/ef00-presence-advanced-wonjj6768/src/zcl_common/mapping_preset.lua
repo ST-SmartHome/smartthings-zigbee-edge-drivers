@@ -1,84 +1,89 @@
-local function n(B)
-local x,D,r,C=require"capabilities.events.all",require"st.zigbee.data_types",require"st.zigbee.constants",require"st.utils.safe_xy_to_hsv"
-local function l(d,w)
-if type(d)~="table"then
+local g,j,l="table","function","number"
+local function q(E)
+local A,G,u,F=require"capabilities.events.all",require"st.zigbee.data_types",require"st.zigbee.constants",require"st.utils.safe_xy_to_hsv"
+local function o(d,z)
+if type(d)~=g then
 d={}end
-if type(w)~="table"then
+if type(z)~=g then
 return d
 end
-for A,b in pairs(w)do
-d[A]=b
-end
-return d
-end
-local function e(d,k)
-if type(d)~="table"or type(k)~="table"then
-return d
-end
-for A,b in pairs(k)do
-if d[A]==nil then
-d[A]=b
-end
+for D,a in pairs(z)do
+d[D]=a
 end
 return d
 end
-local function i(c,t)
-local a={}if type(c)=="string"then
-a.name=c
+local function e(d,n)
+if type(d)~=g or type(n)~=g then
+return d
+end
+for D,a in pairs(n)do
+if d[D]==nil then
+d[D]=a
+end
+end
+return d
+end
+local function k(c,w)
+local b={}if type(c)=="string"then
+b.name=c
 else
-l(a,c)end
-l(a,t)return a
+o(b,c)end
+o(b,w)return b
 end
-local function s(z)
+local function v(C)
 return{
-from=function(b)
-if type(b)=="table"then
-if z==1 then
-if type(b.is_alarm1_set)=="function"and b:is_alarm1_set()then
+from=function(a)
+if type(a)==g then
+if C==1 then
+if type(a.is_alarm1_set)==j and a:is_alarm1_set()then
 return true
 end
-if type(b.is_alarm2_set)=="function"and b:is_alarm2_set()then
+if type(a.is_alarm2_set)==j and a:is_alarm2_set()then
 return true
 end
-elseif z==4 and type(b.is_tamper_set)=="function"then
-return b:is_tamper_set()elseif b.value~=nil then
-b=b.value
+elseif C==4 and type(a.is_tamper_set)==j then
+return a:is_tamper_set()elseif a.value~=nil then
+a=a.value
 else
-return b
+return a
 end
 end
-if type(b)~="number"then
-return b
+if type(a)~=l then
+return a
 end
-return(b&z)~=0
+return(a&C)~=0
 end
 }
 end
-local function f(u)
-local g=u and u.body and u.body.zcl_body and u.body.zcl_body.zone_status or nil
-if g==nil then
+local function f(x)
+local h=x and x.body and x.body.zcl_body and x.body.zcl_body.zone_status or nil
+if h==nil then
 return nil
 end
-return{raw_value=g.value or g,typed_value=g}
+return{raw_value=h.value or h,typed_value=h}
 end
-local function h(q,p,o)
-return{minimum_interval=q,maximum_interval=p,reportable_change=o,read_on_configure=true}
+local function i(t,s,r)
+return{minimum_interval=t,maximum_interval=s,reportable_change=r,read_on_configure=true}
 end
-local function j(...)
-local v={}for _,k in ipairs{...}do
-e(v,k)end
-return v
+local function m(...)
+local y={}for _,n in ipairs{...}do
+e(y,n)end
+return y
 end
-B.occupancy=function(c,t)
-local a=i(c,t)local y,m=a.ias_zone==true,a.configure_reporting
+E.occupancy=function(c,w)
+local b=k(c,w)local B,p=b.ias_zone==true,b.configure_reporting
 
-a.ias_zone=nil
-a.configure_reporting=nil
-if y then
-e(a,j({name="occupancy",emit=x.occupancy(),converter=s(1),ias_configure_method=r.IAS_ZONE_CONFIGURE_TYPE.AUTO_ENROLL_RESPONSE,command_id=0,command_extractor=f},h(30,300,nil)))return B.ias_zone(a)end
-if m==false then
-e(a,{emit=x.occupancy(),read_on_configure=true})return B.occupancy_sensing(a)end
-e(a,j({emit=x.occupancy()},h(0,300,nil)))return B.occupancy_sensing(a)
+b.ias_zone=nil
+b.configure_reporting=nil
+if B then
+e(b,m({name="occupancy",emit=A.occupancy(),converter=v(1),ias_configure_method=u.IAS_ZONE_CONFIGURE_TYPE.AUTO_ENROLL_RESPONSE,command_id=0,command_extractor=f},i(30,300,nil)))return E.ias_zone(b)end
+if p==false then
+e(b,{emit=A.occupancy(),
+converter={from=function(a)return a==true or(type(a)==l and(a&1)~=0)end},
+read_on_configure=true})return E.occupancy_sensing(b)end
+e(b,m({emit=A.occupancy(),
+converter={from=function(a)return a==true or(type(a)==l and(a&1)~=0)end}
+},i(0,300,nil)))return E.occupancy_sensing(b)
 end
 end
-return n
+return q

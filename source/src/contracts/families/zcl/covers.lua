@@ -1,6 +1,8 @@
 
 local zcl = require "protocol.zcl"
+local versioned_battery = require "contracts.helpers.versioned_battery"
 local device_helpers = require "contracts.helpers.family"
+local nous_b4z = require "contracts.helpers.nous_b4z"
 
 local device_definitions, register_device_definition = device_helpers.definition_registry()
 
@@ -11,10 +13,10 @@ local device_definitions, register_device_definition = device_helpers.definition
 local function standard_cover_position_converter()
   return {
     from = function(value)
-      if type(value) ~= "number" then
-        return value
+      if type(value) ~= "number"  or value < 0 or value > 100 then
+        return  nil 
       end
-      return 100 - math.max(0, math.min(100, value))
+      return 100 -  value
     end,
     to = function(value)
       if type(value) ~= "number" then
@@ -28,8 +30,8 @@ end
 local function standard_window_shade_state_converter()
   return {
     from = function(value)
-      if type(value) ~= "number" then
-        return value
+      if type(value) ~= "number"  or value < 0 or value > 100 then
+        return  nil 
       end
       if value <= 0 then
         return "open"
@@ -51,6 +53,8 @@ local ts130f_cover = {
     zcl.cover_state(),
   },
 }
+
+nous_b4z.apply(ts130f_cover)
 
 local ts130f_dual_cover = {
   profile = "covers-cover-2",
@@ -124,7 +128,16 @@ register_device_definition(standard_cover_battery, device_helpers.create_fingerp
   "_TZB000_42ha4rsc",
 }))
 
-register_device_definition(standard_cover_battery, {
+local ikea_cover_battery = {
+  profile = standard_cover_battery.profile,
+  zcl_clusters = {
+    zcl.cover_position({ converter = standard_cover_position_converter() }),
+    zcl.window_shade_state({ converter = standard_window_shade_state_converter() }),
+    zcl.cover_state(), zcl.battery(),
+  },
+}
+versioned_battery.apply(ikea_cover_battery, "ikea_blind")
+register_device_definition(ikea_cover_battery, {
   device_helpers.create_fingerprint("IKEA of Sweden", "FYRTUR block-out roller blind"),
   device_helpers.create_fingerprint("IKEA of Sweden", "KADRILJ roller blind"),
   device_helpers.create_fingerprint("IKEA of Sweden", "PRAKTLYSING cellular blind"),

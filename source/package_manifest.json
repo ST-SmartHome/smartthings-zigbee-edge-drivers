@@ -42,6 +42,34 @@
         {
           "module": "contracts.families.zcl.plugs",
           "id": "zcl.plugs"
+        },
+        {
+          "module": "contracts.families.zcl.plugs.third_reality_gen3",
+          "id": "zcl.plugs.third_reality_gen3"
+        },
+        {
+          "module": "contracts.families.zcl.plugs.third_reality_dual",
+          "id": "zcl.plugs.third_reality_dual"
+        },
+        {
+          "module": "contracts.families.zcl.plugs.aqara_h2_uk",
+          "id": "zcl.plugs.aqara_h2_uk"
+        },
+        {
+          "module": "contracts.families.zcl.plugs.aqara_h2_outdoor",
+          "id": "zcl.plugs.aqara_h2_outdoor"
+        },
+        {
+          "module": "contracts.families.zcl.plugs.easyiot_zb_mpl01",
+          "id": "zcl.plugs.easyiot_zb_mpl01"
+        },
+        {
+          "module": "contracts.families.zcl.plugs.sonoff_s60zbtpf",
+          "id": "zcl.plugs.sonoff_s60zbtpf"
+        },
+        {
+          "module": "contracts.families.zcl.plugs.eyzee_ts011f_gpo",
+          "id": "zcl.plugs.eyzee_ts011f_gpo"
         }
       ]
     },
@@ -78,6 +106,10 @@
         {
           "module": "contracts.families.zcl.covers",
           "id": "zcl.covers"
+        },
+        {
+          "module": "contracts.families.zcl.covers.easyiot_zb_wc02",
+          "id": "zcl.covers.easyiot_zb_wc02"
         }
       ]
     },
@@ -90,6 +122,10 @@
         {
           "module": "contracts.families.zcl.controls",
           "id": "zcl.controls"
+        },
+        {
+          "module": "contracts.families.zcl.controls.philips_rom002",
+          "id": "zcl.controls.philips_rom002"
         }
       ]
     },
@@ -138,6 +174,10 @@
         {
           "module": "contracts.families.ef00.switch_basic",
           "id": "ef00.switch.basic"
+        },
+        {
+          "module": "contracts.families.ef00.switch_panel_t3e_mua6ucdj",
+          "id": "ef00.switch.panel.t3e_mua6ucdj"
         }
       ]
     },
@@ -210,6 +250,14 @@
         {
           "module": "contracts.families.ef00.sensors",
           "id": "ef00.sensors"
+        },
+        {
+          "module": "contracts.families.ef00.sensors.air_quality_vw5ufrvc",
+          "id": "ef00.sensors.air_quality_vw5ufrvc"
+        },
+        {
+          "module": "contracts.families.ef00.sensors.lincukoo_n02",
+          "id": "ef00.sensors.lincukoo_n02"
         }
       ]
     },
@@ -330,6 +378,10 @@
         {
           "module": "contracts.families.ef00.thermostats.wall",
           "id": "ef00.thermostats.wall"
+        },
+        {
+          "module": "contracts.families.ef00.thermostats.floor_jrtvxwvy",
+          "id": "ef00.thermostats.floor_jrtvxwvy"
         }
       ]
     },
@@ -406,6 +458,22 @@
         {
           "module": "contracts.families.zcl.lights.philips_flux",
           "id": "zcl.lights.philips_flux"
+        },
+        {
+          "module": "contracts.families.zcl.lights.philips_recent",
+          "id": "zcl.lights.philips_recent"
+        },
+        {
+          "module": "contracts.families.zcl.lights.philips_lwm007",
+          "id": "zcl.lights.philips_lwm007"
+        },
+        {
+          "module": "contracts.families.zcl.lights.philips_lcx049",
+          "id": "zcl.lights.philips_lcx049"
+        },
+        {
+          "module": "contracts.families.zcl.lights.ikea_kajplats_ws_clear",
+          "id": "zcl.lights.ikea_kajplats_ws_clear"
         }
       ]
     },
@@ -478,6 +546,14 @@
         {
           "module": "contracts.families.zcl.controls.ikea_e1766",
           "id": "zcl.controls.ikea_e1766"
+        },
+        {
+          "module": "contracts.families.zcl.controls.ikea_bilresa_e2489",
+          "id": "zcl.controls.ikea_bilresa_e2489"
+        },
+        {
+          "module": "contracts.families.zcl.controls.ikea_bilresa_e2490",
+          "id": "zcl.controls.ikea_bilresa_e2490"
         }
       ]
     },
@@ -552,6 +628,10 @@
         {
           "id": "zcl.thermostats.nodon_irb",
           "module": "contracts.families.zcl.thermostats.nodon_irb"
+        },
+        {
+          "module": "contracts.families.zcl.thermostats.aqara_w600",
+          "id": "zcl.thermostats.aqara_w600"
         }
       ]
     },
@@ -594,6 +674,10 @@
         {
           "module": "contracts.families.ef00.covers.wave19_legacy",
           "id": "ef00.covers.wave19_legacy"
+        },
+        {
+          "module": "contracts.families.ef00.covers.sygonix_sy6872860",
+          "id": "ef00.covers.sygonix_sy6872860"
         }
       ]
     },
@@ -628,6 +712,10 @@
         {
           "module": "contracts.families.ef00.lights.wave19_exact",
           "id": "ef00.lights.wave19.exact"
+        },
+        {
+          "module": "contracts.families.ef00.lights.zemismart_zmd208_2",
+          "id": "ef00.lights.zemismart_zmd208_2"
         }
       ]
     },
@@ -637,7 +725,7 @@
       "description": "Category driver for newly absorbed exact EF00 switch, panel, and screen-switch fingerprints.",
       "protocol": "ef00",
       "generic_ids": [],
-      "runtime_features": [],
+      "runtime_features": ["dynamic_endpoint_children"],
       "catalogs": [
         {
           "module": "contracts.families.ef00.switch_basic_z2m_absorption",
@@ -682,6 +770,10 @@
         {
           "module": "contracts.families.ef00.switches.oxt",
           "id": "ef00.switch.oxt4"
+        },
+        {
+          "module": "contracts.families.ef00.switches.nova_swdz_1_b",
+          "id": "ef00.switches.nova_swdz_1_b"
         }
       ]
     },
@@ -760,6 +852,10 @@
         {
           "module": "contracts.families.ef00.presence.simple_sensors",
           "id": "ef00.presence.simple_sensors"
+        },
+        {
+          "module": "contracts.families.ef00.presence.girier_ntqql63p",
+          "id": "ef00.presence.girier_ntqql63p"
         }
       ]
     },
@@ -802,6 +898,10 @@
         {
           "module": "contracts.families.ef00.safety.wave16_lincukoo_siren",
           "id": "ef00.safety.wave16_lincukoo_siren"
+        },
+        {
+          "module": "contracts.families.ef00.sensors.jikaida_jkd839z",
+          "id": "ef00.sensors.jikaida_jkd839z"
         }
       ]
     },
@@ -892,6 +992,10 @@
         {
           "module": "contracts.families.ef00.thermostats.z2m_absorption_wall",
           "id": "ef00.thermostats.z2m_absorption_wall"
+        },
+        {
+          "module": "contracts.families.ef00.thermostats.homycloud_ept",
+          "id": "ef00.thermostats.homycloud_ept"
         }
       ]
     },
@@ -1021,6 +1125,26 @@
         {
           "module": "contracts.families.zcl.switches.sonoff_legacy_additions",
           "id": "zcl.switches.sonoff_legacy_additions"
+        },
+        {
+          "module": "contracts.families.zcl.switches.sonoff_mini_zb2gs",
+          "id": "zcl.switches.sonoff_mini_zb2gs"
+        },
+        {
+          "module": "contracts.families.zcl.switches.sonoff_mini_zb2gs_l",
+          "id": "zcl.switches.sonoff_mini_zb2gs_l"
+        },
+        {
+          "module": "contracts.families.zcl.switches.engo_erel16zb",
+          "id": "zcl.switches.engo_erel16zb"
+        },
+        {
+          "module": "contracts.families.zcl.switches.easyiot_zb_sw",
+          "id": "zcl.switches.easyiot_zb_sw"
+        },
+        {
+          "module": "contracts.families.zcl.switches.ts0003_three_gang",
+          "id": "zcl.switches.ts0003_three_gang"
         }
       ]
     },
@@ -1063,6 +1187,80 @@
         {
           "module": "contracts.families.zcl.sensors.passive_alarm_additions",
           "id": "zcl.sensors.passive_alarm_additions"
+        },
+        {
+          "module": "contracts.families.zcl.sensors.thirdreality_filter",
+          "id": "zcl.sensors.thirdreality_filter"
+        },
+        {
+          "module": "contracts.families.zcl.sensors.third_reality_scale",
+          "id": "zcl.sensors.third_reality_scale"
+        },
+        {
+          "module": "contracts.families.zcl.sensors.easyiot_ds01",
+          "id": "zcl.sensors.easyiot_ds01"
+        },
+        {
+          "module": "contracts.families.zcl.sensors.easyiot_ms01",
+          "id": "zcl.sensors.easyiot_ms01"
+        },
+        {
+          "module": "contracts.families.zcl.sensors.easyiot_ws01",
+          "id": "zcl.sensors.easyiot_ws01"
+        },
+        {
+          "module": "contracts.families.zcl.sensors.hysyiot_hs106z",
+          "id": "zcl.sensors.hysyiot_hs106z"
+        }
+      ]
+    },
+    {
+      "name": "zcl-sensors-5-wonjj6768",
+      "display_name": "ZCL Sensors 5 wonjj6768",
+      "description": "SONOFF SNZB-02UL temperature and humidity sensor with E-ink display controls.",
+      "protocol": "zcl",
+      "generic_ids": [],
+      "runtime_features": [],
+      "catalogs": [
+        {
+          "module": "contracts.families.zcl.sensors.sonoff_ul",
+          "id": "zcl.sensors.sonoff_ul"
+        }
+      ]
+    },
+    {
+      "name": "zcl-sensors-6-wonjj6768",
+      "display_name": "ZCL Sensors 6 wonjj6768",
+      "description": "Aqara FP400 presence and room-zone sensing controls.",
+      "protocol": "zcl",
+      "generic_ids": [],
+      "runtime_features": [],
+      "catalogs": [
+        {
+          "module": "contracts.families.zcl.sensors.aqara_fp400",
+          "id": "zcl.sensors.aqara_fp400"
+        }
+      ]
+    },
+    {
+      "name": "zcl-lights-3-wonjj6768",
+      "display_name": "ZCL Lights 3 wonjj6768",
+      "description": "Aqara T2 strip and downlight and T1 floor lighting controls.",
+      "protocol": "zcl",
+      "generic_ids": [],
+      "runtime_features": [],
+      "catalogs": [
+        {
+          "module": "contracts.families.zcl.lights.aqara_t2_strip_6212",
+          "id": "zcl.lights.aqara_t2_strip_6212"
+        },
+        {
+          "module": "contracts.families.zcl.lights.aqara_t2_downlight_6213",
+          "id": "zcl.lights.aqara_t2_downlight_6213"
+        },
+        {
+          "module": "contracts.families.zcl.lights.aqara_t1_floor_6207",
+          "id": "zcl.lights.aqara_t1_floor_6207"
         }
       ]
     }

@@ -1,4 +1,5 @@
 local zcl = require "protocol.zcl"
+local lumi_metering = require "contracts.helpers.lumi_metering"
 local emit = require "capabilities.events.all"
 local device_helpers = require "contracts.helpers.family"
 local zcl_device_helpers = require "contracts.helpers.zcl"
@@ -616,7 +617,7 @@ register_device_definition(tuya_metered_plug_core, {
   { manufacturer = "AOYAN  ", model = "TS011F" },
 })
 
-register_device_definition(metered_plug, {
+register_device_definition(lumi_metering.adapt(metered_plug, false, "plugs-lumi-metering"), {
   device_helpers.create_fingerprint("LUMI", "lumi.ctrl_86plug"),
   device_helpers.create_fingerprint("LUMI", "lumi.ctrl_86plug.aq1"),
   device_helpers.create_fingerprint("LUMI", "lumi.plug"),
@@ -624,10 +625,9 @@ register_device_definition(metered_plug, {
   device_helpers.create_fingerprint("LUMI", "lumi.plug.mitw01"),
 })
 
-register_device_definition(metered_plug_current, {
+register_device_definition(lumi_metering.adapt(metered_plug_current, true, "plugs-lumi-metering-current"), {
   device_helpers.create_fingerprint("LUMI", "lumi.plug.aeu001"),
   device_helpers.create_fingerprint("LUMI", "lumi.plug.macn01"),
-  device_helpers.create_fingerprint("LUMI", "lumi.plug.maeu01"),
   device_helpers.create_fingerprint("LUMI", "lumi.plug.maus01"),
   device_helpers.create_fingerprint("LUMI", "lumi.plug.mmeu01"),
   device_helpers.create_fingerprint("LUMI", "lumi.plug.sacn02"),
@@ -707,7 +707,27 @@ local function load_retail_plug_registrations()
     }),
   }
 
-  register(retail_metered_plug, {
+  local sonoff_metered_plug = {
+    profile = "plugs-switch-power-energy-voltage",
+    zcl_clusters = retail_zcl_device_helpers.metering_clusters({ include_switch = true }),
+  }
+  for _, mapping in ipairs(sonoff_metered_plug.zcl_clusters) do
+    if mapping.name == "power" or mapping.name == "voltage" then
+      mapping.cluster_id = 0xFC11
+      mapping.attribute_id = mapping.name == "power" and 0x7006 or 0x7005
+      mapping.endpoint = 1
+      mapping.data_type = data_types.Uint32
+      mapping.scale = 1000
+      mapping.read_only = true
+      mapping.ignore_reported_scaler = true
+      if mapping.name == "power" then
+        mapping.from_device = function(value, device)
+          return device:get_latest_state("main", "switch", "switch") == "on" and value or 0
+        end
+      end
+    end
+  end
+  register(sonoff_metered_plug, {
     retail_device_helpers.create_fingerprint("SONOFF", "S60ZBTPG"),
   })
 
@@ -910,6 +930,10 @@ end
 
 register_device_definition(somfy_metered_plug, {device_helpers.create_fingerprint("SOMFY", "1822647")})
 
+register_device_definition(metered_plug_current, {
+  device_helpers.create_fingerprint("LUMI", "lumi.plug.maeu01"),
+})
+
 -- ZCL REPORTING CAPABILITIES BEGIN
 zcl.attach_reporting_capabilities(device_definitions, {
   {1, "rpt-zvs"},
@@ -926,8 +950,8 @@ zcl.attach_reporting_capabilities(device_definitions, {
   {12, "rpt-txn"},
   {13, "rpt-trp"},
   {14, "rpt-tcb"},
-  {15, "rpt-lsu"},
-  {16, "rpt-tcb"},
+  {15, "rpt-lsuxk"},
+  {16, "rpt-tpp"},
   {17, "rpt-sho"},
   {18, "rpt-sbv"},
   {19, "rpt-tcb"},
@@ -940,13 +964,14 @@ zcl.attach_reporting_capabilities(device_definitions, {
   {26, "rpt-zvs"},
   {27, "rpt-txa", {zr000600001 = "Switch", zr000600002 = "SwitchTwo", zr000600003 = "SwitchThree"}},
   {28, "rpt-ttq", {zr000600001 = "Switch", zr000600002 = "SwitchTwo", zr000600003 = "SwitchThree"}},
-  {29, "rpt-lsu"},
+  {29, "rpt-lsuxk"},
   {30, "rpt-lsu"},
   {31, "rpt-tpp"},
   {32, "rpt-tzo"},
   {33, "rpt-toma"},
   {34, "rpt-txe"},
   {35, "rpt-zay"},
+  {36, "rpt-tcb"},
 })
 -- ZCL REPORTING CAPABILITIES END
 

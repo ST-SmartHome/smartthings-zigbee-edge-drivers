@@ -97,13 +97,13 @@ function tuya.build_base_preset(options)
     if options.force_time_updates == true and options.time_start ~= "off" and
       (command == 1 or command == 2 or command == 5 or command == 6 or command == 0x24) then
       local now = os.time()
-      if now > (device:get_field("__tuya_hybrid_time_due") or 0) then
+      if command == tuya.SET_TIME or now > (device:get_field("__tuya_hybrid_time_due") or 0) then
         local offset = options.time_start == "2000" and 946684800 or 0
         local utc = os.date("!*t", now)
         utc.isdst = false
         local zone = os.difftime(now, os.time(utc))
         device:set_field("__tuya_hybrid_time_due", now + 3600)
-        send(device, 0x24, string.pack(">I2I4I4", 8, now-offset, now+zone-offset))
+        send(device, 0x24, string.pack("<I2", 8) .. string.pack(">I4I4", now-offset, now+zone-offset))
       end
     end
     return tuya.apply_read_only_datapoints(device, message, self.datapoints)

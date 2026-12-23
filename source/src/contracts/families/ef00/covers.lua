@@ -3,6 +3,7 @@
 local tuya = require "protocol.tuya"
 local emit = require "capabilities.events.all"
 local device_helpers = require "contracts.helpers.family"
+local cover_arrival = require "contracts.helpers.cover_arrival"
 local zcl = require "protocol.zcl"
 local zcl_clusters = require "st.zigbee.zcl.clusters"
 local device_management = require "st.zigbee.device_management"
@@ -231,6 +232,12 @@ local cover_core_position_reversed = {
   tuya.dp_enum(1, {
     name = "cover_state",
     converter = cover_state_standard,
+    to_device = function(value, device)
+      if device:get_manufacturer() == "_TZE200_wmcdj3aq" then
+        return ({ open = 2, stop = 1, close = 0 })[value]
+      end
+      return cover_state_standard.to(value)
+    end,
     write_only = true,
   }),
   tuya.dp_cover_position_inverted(2, { emit = emit.shade_level() }),
@@ -259,7 +266,10 @@ local cover_six = {
   tuya.dp_battery(13, {emit = emit.battery(), read_only = true}),
   tuya.dp_enum(101, {name = "cover_six_direction", converter = converter.lookup_from_to({left = 0, right = 1}), emit = emit.coverSixDirection()}),
   tuya.dp_enum(102, {name = "cover_six_upper_limit", converter = converter.lookup_from_to({start = 1, stop = 0}), emit = emit.coverSixUpperLimit()}),
-  tuya.dp_numeric(104, {name = "cover_six_illumination", emit = emit.coverSixIllumination(), read_only = true}),
+  tuya.dp_numeric(104, {
+    name = "cover_six_illumination", emit = emit.coverSixIllumination(), read_only = true,
+    from_device = function(value, _, datapoint) return datapoint and datapoint.int_value or value end,
+  }),
   -- DP107 SET/raw wire contract is unresolved upstream.
 }
 
@@ -269,7 +279,8 @@ local cover_core_reversed_position_alt = {
     converter = cover_state_standard,
     write_only = true,
   }),
-  tuya.dp_cover_position_inverted(8, { emit = emit.shade_level() }),
+  tuya.dp_cover_position_inverted(9, { write_only = true }),
+  tuya.dp_cover_position_inverted(8, { emit = emit.shade_level(), read_only = true }),
   tuya.dp_numeric(8, {
     name = "window_shade_state",
     emit = emit.shade_state(),
@@ -526,17 +537,20 @@ local cover_zb_sm = {
     converter = cover_state_standard,
     write_only = true,
   }),
-  tuya.dp_cover_position(2, { emit = emit.shade_level() }),
+  tuya. dp_cover_position_inverted (2, { emit = emit.shade_level() }),
   tuya.dp_numeric(2, {
     name = "window_shade_state",
     emit = emit.shade_state(),
-    converter = window_shade_state_from_position(),
+    converter =  window_shade_state_from_position_inverted (),
     read_only = true,
   }),
   -- Z2M legacy fz.zb_sm_cover (legacy.ts:1503) treats DP3 as the arrived
   -- position report for the same shade level, so it stays internal rather than
   -- becoming a second exposed position.
-  tuya.dp_numeric(3, { name = "arrived_position" }),
+  tuya. dp_cover_position_inverted (3, { name = "arrived_position"  , emit = function(device, value)
+      local state = value <= 0 and "closed" or value >= 100 and "open" or "partially open"
+      return { emit.shade_level()(device, value), emit.shade_state()(device, state) }
+    end }),
   tuya.dp_enum(5, {
     name = "motor_direction",
     emit = emit.motorDirectionZbSmNormalRev(),
@@ -630,7 +644,7 @@ local moes_zcls02 = {
 }
 register_device_definition(moes_zcls02, device_helpers.create_fingerprints("TS0601", {"_TZE284_koxaopnk"}))
 
--- TS0601 cover10 reports position separately on DP3, unlike cowvfni3.
+-- TS0601 cover10 also reports action state on DP1; cowvfni3 keeps its own contract.
 local cover_ten = {
   magic_packet = true, mcu_version_request_on_configure = true, time_start = "off",
   tuya.dp_enum(1, {name = "cover_state", converter = cover_state_reversed, write_only = true}),
@@ -825,8 +839,8 @@ local cover_rm28_le = {
     name = "work_state",
     emit = emit.coverWorkRmOpeningClosing(),
     converter = converter.from_only(converter.lookup_value({
-      [0] = "closing",
-      [1] = "opening",
+      [0] = "opening",
+      [1] = "closing",
     })),
   }),
   tuya.dp_enum(8, {
@@ -951,10 +965,14 @@ local cover_three = {
 -- DP5 reverse direction and DP105 motor speed (0..255).
 local COVER_ONE_INVERT = "cover_one_position_invert"
 local COVER_ONE_RAW_POSITION = "cover_one_raw_position"
+local function  cover_one_invert_value(device)
+  return device:get_field(COVER_ONE_INVERT) or
+    (device:get_manufacturer() == "_TZE200_rmymn92d" and "inverted" or "normal")
+end
 local function cover_one_position(value, device)
   value = tonumber(value)
   if value == nil or value < 0 or value > 100 then return nil end
-  return device:get_field(COVER_ONE_INVERT) == "inverted" and (100 - value) or value
+  return  cover_one_invert_value( device) == "inverted" and (100 - value) or value
 end
 local function cover_one_position_from(value, device)
   if cover_one_position(value, device) == nil then return nil end
@@ -974,7 +992,7 @@ local function cover_one_set_position_invert(device, value)
   local raw = device:get_field(COVER_ONE_RAW_POSITION)
   if raw == nil then
     raw = device:get_latest_state("main", "windowShadeLevel", "shadeLevel")
-    if raw ~= nil and device:get_field(COVER_ONE_INVERT) == "inverted" then raw = 100 - raw end
+    if raw ~= nil and  cover_one_invert_value( device) == "inverted" then raw = 100 - raw end
   end
   device:set_field(COVER_ONE_INVERT, value, {persist=true})
   local position = cover_one_position(raw, device)
@@ -992,7 +1010,7 @@ local cover_one = {
   runtime_start = function(device)
     -- This is the driver's interpretation policy, not a measured motor state.
     device:emit_component_event({id="main"},
-      emit.coverOnePositionInvert()(device, device:get_field(COVER_ONE_INVERT) or "normal"))
+      emit.coverOnePositionInvert()(device,  cover_one_invert_value( device) ))
   end,
   tuya.dp_enum(1, {
     name = "cover_state",
@@ -1007,12 +1025,22 @@ local cover_one = {
     read_only = true,
   }),
   tuya.dp_cover_position(3, { name = "position_report", emit = emit.shade_level(),
-    converter=cover_one_position_converter }),
+    read_only = true, converter=cover_one_position_converter,
+    from_device = function(value, device)
+      if device:get_manufacturer() == "_TZE284_b7kbnl6q" or
+          device:get_manufacturer() == "HOBEIAN" and device:get_model() == "ZG-301Z-MOTO" then return nil end
+      return cover_one_position_converter.from(value, device)
+    end }),
   tuya.dp_numeric(3, {
     name = "window_shade_state_report",
     emit = emit.shade_state(),
     converter = cover_one_shade_state,
     read_only = true,
+    from_device = function(value, device)
+      if device:get_manufacturer() == "_TZE284_b7kbnl6q" or
+          device:get_manufacturer() == "HOBEIAN" and device:get_model() == "ZG-301Z-MOTO" then return nil end
+      return cover_one_shade_state.from(value, device)
+    end,
   }),
   tuya.dp_enum(5, {
     name = "reverse_direction",
@@ -1229,10 +1257,10 @@ local cover_model_zm79e_dt = {
     emit = emit.zm79eSetUpperLimit(),
     converter = converter.lookup_from_to({ stop = 0, start = 1 }),
   }),
-  tuya.dp_enum(107, {
+  tuya. dp_binary (107, {
     name = "factory_reset",
     emit = emit.zm79eFactoryReset(),
-    converter = converter.lookup_from_to({ set = 0 }),
+    converter = converter.lookup_from_to({ set =  true  }),
   }),
 }
 
@@ -1670,15 +1698,11 @@ register_device_definition(cover_core, device_helpers.create_fingerprints("TS060
   "_TZE200_5sbebbzs",
   "_TZE200_hsgrhjpf",
   "_TZE200_ergbiejo",
-  "_TZE200_nhyj64w2",
-  "_TZE200_127x7wnl",
-  "_TZE204_5slehgeo",
-  "_TZE284_5slehgeo",
+  
   "_TZE200_fctwhugx",
   "_TZE200_p6vz3wzt",
   "_TZE204_p6vz3wzt",
   "_TZE284_uqfph8ah",
-  "_TZE284_waa352qv",
 }))
 
 register_device_definition(cover_core, {
@@ -1720,10 +1744,25 @@ register_device_definition(cover_core, device_helpers.create_fingerprints("TS060
   "_TZE200_p2qzzazi",
 }))
 
-register_device_definition(cover_core_position_reversed, device_helpers.create_fingerprints("TS0601", {
+register_device_definition( cover_core , device_helpers.create_fingerprints("TS0601", {
   "_TZE204_xu4a5rhj",
   "_TZE200_xu4a5rhj",
-  "_TZE204_q9xty0ad",
+   }))
+
+register_device_definition(cover_core_alt_position_8, device_helpers.create_fingerprints("TS0601", { "_TZE204_q9xty0ad" ,
+}))
+
+register_device_definition(cover_core_position_reversed, device_helpers.create_fingerprints("TS0601", {
+  "_TZE200_nhyj64w2",
+  "_TZE200_127x7wnl",
+  "_TZE204_5slehgeo",
+  "_TZE284_5slehgeo",
+}))
+
+register_device_definition(cover_core, device_helpers.create_fingerprints("TS0601", {
+  "_TZE200_zuz7f94z",
+  "_TZE200_3i3exuay",
+  "_TZE200_zpzndjez" ,
 }))
 
 register_device_definition(cover_core, device_helpers.create_fingerprints("TS0601", {
@@ -1734,7 +1773,7 @@ register_device_definition(cover_core, device_helpers.create_fingerprints("TS060
   "_TZE284_6fopvb6v",
 }))
 
-register_device_definition(cover_core, device_helpers.create_fingerprints("TS0601", {
+register_device_definition( cover_core_position_reversed , device_helpers.create_fingerprints("TS0601", {
   "_TZE200_gubdgai2",
   "_TZE200_vdiuwbkq",
 }))
@@ -1773,7 +1812,7 @@ register_device_definition(cover_model_zsm01, device_helpers.create_fingerprints
 
 
 
-register_device_definition(cover_core_position_reversed, device_helpers.create_fingerprints("TS0601", {
+register_device_definition( cover_core , device_helpers.create_fingerprints("TS0601", {
   "_TZE200_2odrmqwq",
   "_TZE200_hojryzzd",
 }))
@@ -1791,6 +1830,7 @@ register_device_definition(cover_core_reversed, device_helpers.create_fingerprin
 }))
 
 register_device_definition(cover_core_alt_controls, device_helpers.create_fingerprints("TS0601", {
+  "_TZE284_waa352qv",
   "_TZE200_rddyvrci",
 }))
 
@@ -1802,11 +1842,9 @@ register_device_definition(cover_core_position_reversed, device_helpers.create_f
   "_TZE200_wmcdj3aq",
   "_TZE200_xuzcvlku",
   "_TZE200_xaabybja",
-  "_TZE200_zuz7f94z",
-  "_TZE200_3i3exuay",
+  
   "_TZE200_nogaemzt",
   "_TZE200_dng9fn0k",
-  "_TZE200_zpzndjez",
 }))
 
 register_device_definition(cover_with_1_switch, device_helpers.create_fingerprints("TS0601", {
@@ -1894,9 +1932,11 @@ register_device_definition(cover15, device_helpers.create_fingerprints("TS0601",
   "_TZE284_bjzrowv2",
 }))
 
+cover_arrival.apply(device_definitions)
+
 -- ZCL REPORTING CAPABILITIES BEGIN
 zcl.attach_reporting_capabilities(device_definitions, {
-  {48, "rpt-trw"},
+  {51, "rpt-trw"},
 })
 -- ZCL REPORTING CAPABILITIES END
 

@@ -1,3 +1,8 @@
+local MAIN_COMPONENT = "main"
+local TYPE_STRING = "string"
+local TYPE_NUMBER = "number"
+local TYPE_FUNCTION = "function"
+local TYPE_TABLE = "table"
 
 local tuya = require "protocol.tuya"
 local zcl = require "protocol.zcl"
@@ -7,6 +12,7 @@ local capabilities = require "st.capabilities"
 local device_lib = require "st.device"
 local data_types = require "st.zigbee.data_types"
 local generated_clusters = require "st.zigbee.generated.zcl_clusters"
+local standard_invalid = require "runtime.standard_invalid"
 local component_mapping = require "app.component_mapping"
 local custom_capability_runtime_factory = require "app.custom_capability_runtime"
 local battery_refresh = require "runtime.battery_refresh"
@@ -16,25 +22,37 @@ local switch_default_on = require "st.zigbee.defaults.switch_defaults.on"
 local switch_default_off = require "st.zigbee.defaults.switch_defaults.off"
 
 local power_poll_interval_metadata = custom_capabilities.by_emit_name.power_poll_interval
+-- BUILD_FEATURE ir_commands BEGIN
+-- CONTRACT_SECTION ir_metadata
 local learn_ir_code_metadata = custom_capabilities.by_emit_name.learn_ir_code
 local ir_code_to_send_metadata = custom_capabilities.by_emit_name.ir_code_to_send
 
+-- BUILD_FEATURE ir_commands END
+-- BUILD_FEATURE window_shade_commands BEGIN
+-- CONTRACT_SECTION shade_constants
 local WINDOW_SHADE_PRESET_LEVEL_KEY = "_presetLevel"
 local DEFAULT_WINDOW_SHADE_PRESET_LEVEL = 50
+-- BUILD_FEATURE window_shade_commands END
+-- BUILD_FEATURE ef00_power_polling BEGIN
+-- CONTRACT_SECTION poll_constants
 local EF00_POWER_POLL_INTERVAL_FIELD = "_tuya_power_poll_interval_seconds"
 local EF00_DEFAULT_POWER_POLL_INTERVAL = 300
 local EF00_POWER_POLL_INTERVAL_MIN = 5
 local EF00_POWER_POLL_INTERVAL_MAX = 3600
 local EF00_POWER_POLL_INTERVAL_STEP = 5
 local EF00_POWER_POLL_INTERVAL_UNIT = "s"
+-- BUILD_FEATURE ef00_power_polling END
 local IAS_WARNING_DEVICE_CLUSTER = 0x0502
 local IAS_WARNING_MODE_STOP = 0x00
 local IAS_WARNING_MODE_EMERGENCY = 0x03
 local IAS_WARNING_LEVEL_LOW = 0x00
 local IAS_WARNING_LEVEL_VERY_HIGH = 0x03
 local DEFAULT_IAS_WARNING_DURATION = 300
+-- BUILD_FEATURE stateless_level_steps BEGIN
+-- CONTRACT_SECTION step_constants
 local STATELESS_SWITCH_LEVEL_STEP_ID = "statelessSwitchLevelStep"
 local STATELESS_SWITCH_LEVEL_STEP_COMMAND = "stepLevel"
+-- BUILD_FEATURE stateless_level_steps END
 -- Zigbee Device_annce ZDO cluster. The SDK parses unknown ZDO bodies as a
 -- GenericBody, but still dispatches them by cluster ID, so the payload is not
 -- needed for this opt-in Tuya state query.
@@ -46,8 +64,7 @@ local preset_cache = setmetatable({}, { __mode = "k" })
 local function register_all_zcl_mappings()
   local all_definitions = registry.all()
   local additional_zcl_profiles = {}
-  for _, by_model in pairs(all_definitions) do
-    for _, definition in pairs(by_model) do
+  local function register(definition)
       -- Only families loaded by this package opt in to additional RX profiles.
       for _, profile_id in ipairs(definition.additional_zcl_profiles or {}) do
         additional_zcl_profiles[profile_id] = true
@@ -57,6 +74,11 @@ local function register_all_zcl_mappings()
         zcl.register_cluster_commands_from_mappings(definition.zcl_clusters)
         zcl.prepare_mappings(definition.zcl_clusters)
       end
+      for _, variant in ipairs(definition.device_variants or {}) do register(variant.definition) end
+  end
+  for _, by_model in pairs(all_definitions) do
+    for _, definition in pairs(by_model) do
+      register(definition)
     end
   end
   return additional_zcl_profiles
@@ -66,9 +88,13 @@ local additional_zcl_profiles = register_all_zcl_mappings()
 
 local function get_preset(device)
   local cached = preset_cache[device]
-  if cached then
-    return cached
-  end
+  -- BUILD_FEATURE dynamic_endpoint_children BEGIN
+  -- Verified children cache their parent's contract without a Zigbee identity.
+  if cached and cached._definition == nil then return cached end
+  -- Never use the Zigbee identity on an unverified or quarantined card.
+  if device.parent_assigned_child_key ~= nil or
+      (device.network_type ~= nil and device.network_type == device_lib.NETWORK_TYPE_CHILD) then return nil end
+  -- BUILD_FEATURE dynamic_endpoint_children END
 
   local manufacturer = device:get_manufacturer()
   local model = device:get_model()
@@ -76,10 +102,11 @@ local function get_preset(device)
     return nil
   end
 
-  local definition = registry.find(manufacturer, model)
+  local definition = registry.find(manufacturer, model, device)
   if not definition then
     return nil
   end
+  if cached and cached._definition == definition then return cached end
 
   local preset = tuya.build_base_preset(definition)
   for key, value in pairs(definition) do
@@ -90,6 +117,7 @@ local function get_preset(device)
   if preset.zcl_clusters then
     zcl.prepare_mappings(preset.zcl_clusters)
   end
+  preset._definition = definition
   preset_cache[device] = preset
   return preset
 end
@@ -118,22 +146,24 @@ end, function(device)
     zcl.has_cluster(preset.zcl_clusters, zcl.CLUSTER_POWER_CONFIGURATION)
 end)
 
+-- BUILD_FEATURE ef00_power_polling BEGIN
+-- CONTRACT_SECTION poll_helpers
 local is_callable = require("runtime.capability_support").is_callable
 
 local function profile_supports_main_capability(device, capability_id)
-  if type(device) ~= "table" or type(capability_id) ~= "string" then
+  if type(device) ~= TYPE_TABLE or type(capability_id) ~= TYPE_STRING then
     return false
   end
 
   local components = device.profile and device.profile.components or nil
-  local main = type(components) == "table" and components.main or nil
-  local capability_list = type(main) == "table" and main.capabilities or nil
-  if type(capability_list) ~= "table" then
+  local main = type(components) == TYPE_TABLE and components.main or nil
+  local capability_list = type(main) == TYPE_TABLE and main.capabilities or nil
+  if type(capability_list) ~= TYPE_TABLE then
     return false
   end
 
   for _, capability in ipairs(capability_list) do
-    if type(capability) == "table" and capability.id == capability_id then
+    if type(capability) == TYPE_TABLE and capability.id == capability_id then
       return true
     end
   end
@@ -166,9 +196,9 @@ local function clamp_ef00_power_poll_interval(value)
 end
 
 local function supports_ef00_power_polling(device, preset)
-  return type(preset) == "table"
+  return type(preset) == TYPE_TABLE
     and preset.zcl_clusters == nil
-    and type(preset.datapoints) == "table"
+    and type(preset.datapoints) == TYPE_TABLE
     and power_poll_interval_metadata ~= nil
     and profile_supports_main_capability(device, power_poll_interval_metadata.capability_id)
 end
@@ -186,7 +216,7 @@ local function emit_ef00_power_polling_state(device, preset)
 
   local capability = capabilities[power_poll_interval_metadata.capability_id]
   local attribute = capability and capability[power_poll_interval_metadata.attribute_name] or nil
-  if not is_callable(attribute) and capability and type(capability.attributes) == "table" then
+  if not is_callable(attribute) and capability and type(capability.attributes) == TYPE_TABLE then
     attribute = capability.attributes[power_poll_interval_metadata.attribute_name]
   end
   if not is_callable(attribute) then
@@ -194,7 +224,7 @@ local function emit_ef00_power_polling_state(device, preset)
   end
 
   local range_attribute = capability and capability[power_poll_interval_metadata.range_attribute_name] or nil
-  if not is_callable(range_attribute) and capability and type(capability.attributes) == "table" then
+  if not is_callable(range_attribute) and capability and type(capability.attributes) == TYPE_TABLE then
     range_attribute = capability.attributes[power_poll_interval_metadata.range_attribute_name]
   end
   if is_callable(range_attribute) then
@@ -226,28 +256,31 @@ local function start_ef00_power_polling(device, preset)
   return true
 end
 
+-- BUILD_FEATURE ef00_power_polling END
+-- BUILD_FEATURE window_shade_commands BEGIN
+-- CONTRACT_SECTION shade_helpers
 local function shade_preset_field_key(component_id)
-  return string.format("%s:%s", WINDOW_SHADE_PRESET_LEVEL_KEY, tostring(component_id or "main"))
+  return string.format("%s:%s", WINDOW_SHADE_PRESET_LEVEL_KEY, tostring(component_id or MAIN_COMPONENT))
 end
 
 local function resolve_window_shade_preset_level(device, component_id)
-  component_id = component_id or "main"
+  component_id = component_id or MAIN_COMPONENT
 
   local latest = device:get_latest_state(component_id, capabilities.windowShadePreset.ID, "position")
-  if type(latest) == "number" then
+  if type(latest) == TYPE_NUMBER then
     return latest
   end
 
   local stored = device:get_field(shade_preset_field_key(component_id))
-  if type(stored) ~= "number" then
+  if type(stored) ~= TYPE_NUMBER then
     stored = device:get_field(WINDOW_SHADE_PRESET_LEVEL_KEY)
   end
-  if type(stored) == "number" then
+  if type(stored) == TYPE_NUMBER then
     return stored
   end
 
   local preference = device.preferences and device.preferences.presetPosition or nil
-  if type(preference) == "number" then
+  if type(preference) == TYPE_NUMBER then
     return preference
   end
 
@@ -265,8 +298,9 @@ local function emit_window_shade_preset_state(device)
   end
 end
 
+-- BUILD_FEATURE window_shade_commands END
 local function emit_button_metadata(device, definition)
-  if type(definition) ~= "table" or type(definition.button_actions) ~= "table" then
+  if type(definition) ~= TYPE_TABLE or type(definition.button_actions) ~= TYPE_TABLE then
     return
   end
 
@@ -319,16 +353,22 @@ local command_definitions = {
   { capabilities.switch.ID,                    "on",                 "switch",                   true },
   { capabilities.switch.ID,                    "off",                "switch",                   false },
   { capabilities.audioVolume.ID,               "setVolume",          "volume",                   "volume" },
+-- BUILD_FEATURE door_valve_commands BEGIN
+-- CONTRACT_SECTION door_valve_command_rows
   { capabilities.doorControl.ID,               "open",               "door_control",             true },
   { capabilities.doorControl.ID,               "close",              "door_control",             false },
   { capabilities.valve.ID,                     "open",               "valve",                    "open" },
   { capabilities.valve.ID,                     "close",              "valve",                    "closed" },
+-- BUILD_FEATURE door_valve_commands END
   { capabilities.switchLevel.ID,               "setLevel",           "brightness",               "level" },
+-- BUILD_FEATURE window_shade_commands BEGIN
+-- CONTRACT_SECTION shade_command_rows
   { capabilities.windowShade.ID,               "open",               "cover_state",              "open" },
   { capabilities.windowShade.ID,               "close",              "cover_state",              "close" },
   { capabilities.windowShade.ID,               "pause",              "cover_state",              "stop" },
   { capabilities.windowShadeLevel.ID,          "setShadeLevel",      "cover_position",           "shadeLevel" },
   { capabilities.windowShadeTiltLevel.ID,      "setShadeTiltLevel",  "cover_tilt",               "level" },
+-- BUILD_FEATURE window_shade_commands END
   { capabilities.thermostatHeatingSetpoint.ID,  "setHeatingSetpoint", "current_heating_setpoint", "setpoint" },
   { capabilities.thermostatCoolingSetpoint.ID,  "setCoolingSetpoint", "current_cooling_setpoint", "setpoint" },
   { capabilities.thermostatMode.ID,            "setThermostatMode",  "system_mode",              "mode" },
@@ -338,18 +378,23 @@ local command_definitions = {
   { capabilities.thermostatMode.ID,            "heat",               "system_mode",              "heat" },
   { capabilities.thermostatMode.ID,            "off",                "system_mode",              "off" },
   { capabilities.fanMode.ID,                   "setFanMode",         "fan_mode",                 "fanMode" },
+-- BUILD_FEATURE color_commands BEGIN
+-- CONTRACT_SECTION color_command_rows
   { capabilities.colorTemperature.ID,          "setColorTemperature", "color_temperature",        "temperature", true },
   { capabilities.colorControl.ID,              "setHue",             "color_hue",                "hue", true },
   { capabilities.colorControl.ID,              "setSaturation",      "color_saturation",         "saturation", true },
   { capabilities.colorControl.ID,              "setColor",           "color",                    function(command)
     return command.args and command.args.color or nil
   end, true },
+-- BUILD_FEATURE color_commands END
 }
 
 local delayed_read_definitions = {
   [capabilities.audioVolume.ID .. ":" .. capabilities.audioVolume.commands.setVolume.NAME] = {
     "volume",
   },
+-- BUILD_FEATURE color_commands BEGIN
+-- CONTRACT_SECTION color_follow_up_rows
   [capabilities.colorTemperature.ID .. ":" .. capabilities.colorTemperature.commands.setColorTemperature.NAME] = {
     "color_temperature",
   },
@@ -363,30 +408,31 @@ local delayed_read_definitions = {
     "color_hue",
     "color_saturation",
   },
+-- BUILD_FEATURE color_commands END
 }
 
 local function is_child_device(device)
-  return type(device) == "table" and (
+  return type(device) == TYPE_TABLE and (
     device.network_type == device_lib.NETWORK_TYPE_CHILD or
-    type(device.parent_assigned_child_key) == "string"
+    type(device.parent_assigned_child_key) == TYPE_STRING
   )
 end
 
 -- BUILD_FEATURE dynamic_endpoint_children BEGIN
 local function schedule_unexpected_child_cleanup(driver, device, revalidate)
-  if type(driver) ~= "table" or type(device) ~= "table" or type(driver.try_delete_device) ~= "function" then
+  if type(driver) ~= TYPE_TABLE or type(device) ~= TYPE_TABLE or type(driver.try_delete_device) ~= TYPE_FUNCTION then
     return
   end
 
-  if device.thread ~= nil and type(device.thread.call_with_delay) == "function" then
+  if device.thread ~= nil and type(device.thread.call_with_delay) == TYPE_FUNCTION then
     device.thread:call_with_delay(1, function()
-      if type(revalidate) == "function" and revalidate() then return end
+      if type(revalidate) == TYPE_FUNCTION and revalidate() then return end
       driver:try_delete_device(device.id)
     end, string.format("delete unexpected child %s", tostring(device.id)))
     return
   end
 
-  if type(revalidate) == "function" and revalidate() then return end
+  if type(revalidate) == TYPE_FUNCTION and revalidate() then return end
   driver:try_delete_device(device.id)
 end
 -- BUILD_FEATURE dynamic_endpoint_children FALLBACK
@@ -444,20 +490,19 @@ local function send(device, command, name, value)
 end
 
 local function resolve_definition(device)
-  return registry.find(device:get_manufacturer(), device:get_model())
+  return registry.find(device:get_manufacturer(), device:get_model(), device)
 end
 
 -- BUILD_FEATURE dynamic_endpoint_children BEGIN
 local function resolve_expected_child_definition(driver, device)
-  if not is_child_device(device) or type(driver) ~= "table" or
-      type(driver.get_device_info) ~= "function" then
+  if not is_child_device(device) or type(driver) ~= TYPE_TABLE or
+      type(driver.get_device_info) ~= TYPE_FUNCTION then
     return nil
   end
 
   local parent = driver:get_device_info(device.parent_device_id)
-  if parent == nil then
-    return nil
-  end
+  if parent == nil or is_child_device(parent) or type(parent.get_manufacturer) ~= TYPE_FUNCTION or
+      type(parent.get_model) ~= TYPE_FUNCTION then return nil end
 
   return resolve_definition(parent), parent
 end
@@ -465,7 +510,7 @@ end
 local function activate_expected_child(driver, device)
   local definition, parent = resolve_expected_child_definition(driver, device)
   local expected = definition ~= nil and definition.allow_child_devices == true
-  if expected and type(definition.is_expected_child) == "function" then
+  if expected and type(definition.is_expected_child) == TYPE_FUNCTION then
     expected = definition.is_expected_child(parent, device, definition) == true
   end
   if not expected then return false end
@@ -473,28 +518,57 @@ local function activate_expected_child(driver, device)
   -- Edge children do not carry a reliable Zigbee manufacturer/model pair.
   -- Cache the verified parent definition for child commands and refresh.
   preset_cache[device] = definition
-  if type(definition.child_runtime_start) == "function" then
+  if type(definition.child_runtime_start) == TYPE_FUNCTION then
     definition.child_runtime_start(device, definition, parent)
   end
   return true
 end
 
+-- A manually selected card can be restored before its parent. Never send it
+-- through destructive endpoint cleanup. The normal DALI path remains separate.
+local function preserve_manual_child(driver, device)
+  local definition = resolve_expected_child_definition(driver, device)
+  if definition and definition.manual_child_prefix then return true end
+  local key = device.parent_assigned_child_key
+  if type(key) ~= TYPE_STRING then return false end
+  for _, by_model in pairs(registry.all()) do
+    for _, candidate in pairs(by_model) do
+      local prefix = candidate.manual_child_prefix
+      if prefix and key:sub(1, #prefix) == prefix then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function restore_manual_children(driver, parent, definition)
+  if not (definition and definition.manual_child_keys) or
+      type(parent.get_child_by_parent_assigned_key) ~= TYPE_FUNCTION then return end
+  for _, key in ipairs(definition.manual_child_keys) do
+    local child = parent:get_child_by_parent_assigned_key(key)
+    if child and child.parent_device_id == parent.id and child.parent_assigned_child_key == key then
+      activate_expected_child(driver, child)
+    end
+  end
+end
+
 child_mapping_allowed = function(preset, device, name)
   if not is_child_device(device) then return true end
-  return type(preset) == "table" and
-    type(preset.child_command_allowed) == "function" and
+  return type(preset) == TYPE_TABLE and
+    type(preset.child_command_allowed) == TYPE_FUNCTION and
     preset.child_command_allowed(device, name, preset) == true
 end
 
 local function schedule_dynamic_child_creation(driver, device, definition)
-  if type(definition) ~= "table" or type(definition.create_child_devices) ~= "function" then
+  if type(definition) ~= TYPE_TABLE or type(definition.create_child_devices) ~= TYPE_FUNCTION then
     return
   end
 
   local create = function()
     definition.create_child_devices(driver, device, definition)
   end
-  if device.thread ~= nil and type(device.thread.call_with_delay) == "function" then
+  if device.thread ~= nil and type(device.thread.call_with_delay) == TYPE_FUNCTION then
     device.thread:call_with_delay(1, create, "create dynamic endpoint children")
     return
   end
@@ -509,16 +583,16 @@ local function uses_zcl_on_off(device)
 end
 
 local function resolve_component_endpoint(device, component_id)
-  if type(device) ~= "table" or type(device.get_endpoint_for_component_id) ~= "function" then
+  if type(device) ~= TYPE_TABLE or type(device.get_endpoint_for_component_id) ~= TYPE_FUNCTION then
     return 1
   end
 
-  local endpoint = device:get_endpoint_for_component_id(component_id or "main")
-  if type(endpoint) == "table" then
+  local endpoint = device:get_endpoint_for_component_id(component_id or MAIN_COMPONENT)
+  if type(endpoint) == TYPE_TABLE then
     endpoint = endpoint[1]
   end
 
-  if type(endpoint) ~= "number" then
+  if type(endpoint) ~= TYPE_NUMBER then
     return 1
   end
 
@@ -531,8 +605,8 @@ local function supports_ias_warning_device(device)
 end
 
 local function emit_alarm_state(device, component_id, value)
-  local target_component = component_id or "main"
-  if type(device) ~= "table" or not device:supports_capability_by_id(capabilities.alarm.ID, target_component) then
+  local target_component = component_id or MAIN_COMPONENT
+  if type(device) ~= TYPE_TABLE or not device:supports_capability_by_id(capabilities.alarm.ID, target_component) then
     return
   end
 
@@ -582,7 +656,7 @@ local function configure_preset(driver, device, preset)
     return
   end
 
-  if type(preset.configure) == "function" then
+  if type(preset.configure) == TYPE_FUNCTION then
     preset.configure(driver, device)
   end
 
@@ -590,7 +664,7 @@ local function configure_preset(driver, device, preset)
   if preset.zcl_clusters and preset.zcl_configure ~= false then
     zcl.start_configuration(device, preset.zcl_clusters)
   end
-  if type(preset.zcl_initial_writes) == "table" then
+  if type(preset.zcl_initial_writes) == TYPE_TABLE then
     for _, item in ipairs(preset.zcl_initial_writes) do
       zcl.send_named_command(device, preset.zcl_clusters, item.name, item.value)
     end
@@ -601,19 +675,28 @@ local function start_preset_runtime(device, preset)
   if preset and preset.zcl_clusters then
     zcl.start_runtime(device, preset.zcl_clusters)
     zcl.emit_power_polling_state(device, preset.zcl_clusters)
+-- BUILD_FEATURE ir_commands BEGIN
+-- CONTRACT_SECTION ir_initial_state
     if zcl.emit_ir_state ~= nil then
       zcl.emit_ir_state(device, preset)
     end
-    if device.thread ~= nil and type(device.thread.call_with_delay) == "function" then
+-- BUILD_FEATURE ir_commands END
+    if device.thread ~= nil and type(device.thread.call_with_delay) == TYPE_FUNCTION then
       device.thread:call_with_delay(2, function()
         zcl.emit_power_polling_state(device, preset.zcl_clusters)
+-- BUILD_FEATURE ir_commands BEGIN
+-- CONTRACT_SECTION ir_delayed_state
         if zcl.emit_ir_state ~= nil then
           zcl.emit_ir_state(device, preset)
         end
+-- BUILD_FEATURE ir_commands END
       end, "zcl initial power polling state")
     end
+-- BUILD_FEATURE ef00_power_polling BEGIN
+-- CONTRACT_SECTION poll_start
   else
     start_ef00_power_polling(device, preset)
+-- BUILD_FEATURE ef00_power_polling END
   end
 
   if preset ~= nil and preset.configure_options ~= nil and
@@ -621,7 +704,7 @@ local function start_preset_runtime(device, preset)
     preset:start_query_timer(device)
   end
 
-  if preset ~= nil and type(preset.runtime_start) == "function" then
+  if preset ~= nil and type(preset.runtime_start) == TYPE_FUNCTION then
     preset.runtime_start(device, preset)
   end
 end
@@ -638,7 +721,7 @@ local function refresh_runtime_metadata(device, definition, diagnose_bindings)
 end
 
 local function schedule_follow_up_reads(device, component_id, mapping_names, delay_s)
-  if type(mapping_names) ~= "table" or mapping_names[1] == nil or device.thread == nil or type(device.thread.call_with_delay) ~= "function" then
+  if type(mapping_names) ~= TYPE_TABLE or mapping_names[1] == nil or device.thread == nil or type(device.thread.call_with_delay) ~= TYPE_FUNCTION then
     return
   end
 
@@ -653,12 +736,14 @@ local function schedule_follow_up_reads(device, component_id, mapping_names, del
         component_id = component_id,
       })
     end
-  end, string.format("zcl delayed read %s", tostring(component_id or "main")))
+  end, string.format("zcl delayed read %s", tostring(component_id or MAIN_COMPONENT)))
 end
 
+-- BUILD_FEATURE ef00_switch_feedback BEGIN
+-- CONTRACT_SECTION feedback_helpers
 local function emit_ef00_switch_state(device, component_id, value)
-  local target_component = component_id or "main"
-  if type(device) ~= "table" or not device:supports_capability_by_id(capabilities.switch.ID, target_component) then
+  local target_component = component_id or MAIN_COMPONENT
+  if type(device) ~= TYPE_TABLE or not device:supports_capability_by_id(capabilities.switch.ID, target_component) then
     return
   end
 
@@ -667,7 +752,7 @@ local function emit_ef00_switch_state(device, component_id, value)
 end
 
 local function schedule_ef00_state_request(device, delay_s, label)
-  if type(device) ~= "table" or device.thread == nil or type(device.thread.call_with_delay) ~= "function" then
+  if type(device) ~= TYPE_TABLE or device.thread == nil or type(device.thread.call_with_delay) ~= TYPE_FUNCTION then
     return
   end
 
@@ -680,7 +765,7 @@ local function schedule_ef00_state_request(device, delay_s, label)
 end
 
 local function after_ef00_switch_command(device, command, value)
-  local component_id = command and command.component or "main"
+  local component_id = command and command.component or MAIN_COMPONENT
   local preset = get_preset(device)
   if preset == nil or preset.datapoints == nil then
     return
@@ -699,6 +784,11 @@ local function after_ef00_switch_command(device, command, value)
   end
 end
 
+-- BUILD_FEATURE ef00_switch_feedback FALLBACK
+--| local function after_ef00_switch_command() end
+-- BUILD_FEATURE ef00_switch_feedback END
+-- BUILD_FEATURE stateless_level_steps BEGIN
+-- CONTRACT_SECTION step_helpers
 local function clamp_switch_level(value)
   local numeric = tonumber(value)
   if numeric == nil then
@@ -716,17 +806,17 @@ local function clamp_switch_level(value)
 end
 
 local function current_switch_level(device, component_id)
-  if type(device) ~= "table" or type(device.get_latest_state) ~= "function" then
+  if type(device) ~= TYPE_TABLE or type(device.get_latest_state) ~= TYPE_FUNCTION then
     return 0
   end
 
-  local level = device:get_latest_state(component_id or "main", capabilities.switchLevel.ID, "level")
+  local level = device:get_latest_state(component_id or MAIN_COMPONENT, capabilities.switchLevel.ID, "level")
   return clamp_switch_level(level) or 0
 end
 
 local function configured_minimum_switch_level(device, component_id)
-  local target_component = component_id or "main"
-  if type(device) ~= "table" then
+  local target_component = component_id or MAIN_COMPONENT
+  if type(device) ~= TYPE_TABLE then
     return 0
   end
 
@@ -734,7 +824,7 @@ local function configured_minimum_switch_level(device, component_id)
   local metadata = custom_capabilities.by_emit_name[
     preset and preset.minimum_brightness_capability or "ef00Ts0601MinimumBrightness"
   ]
-  if type(metadata) ~= "table" or not device:supports_capability_by_id(metadata.capability_id, target_component) then
+  if type(metadata) ~= TYPE_TABLE or not device:supports_capability_by_id(metadata.capability_id, target_component) then
     return 0
   end
 
@@ -752,8 +842,8 @@ local function configured_minimum_switch_level(device, component_id)
 end
 
 local function emit_switch_level_state(device, component_id, level)
-  local target_component = component_id or "main"
-  if type(device) ~= "table" or not device:supports_capability_by_id(capabilities.switchLevel.ID, target_component) then
+  local target_component = component_id or MAIN_COMPONENT
+  if type(device) ~= TYPE_TABLE or not device:supports_capability_by_id(capabilities.switchLevel.ID, target_component) then
     return
   end
 
@@ -761,7 +851,7 @@ local function emit_switch_level_state(device, component_id, level)
 end
 
 local function handle_stateless_switch_level_step(device, command)
-  local component_id = command and command.component or "main"
+  local component_id = command and command.component or MAIN_COMPONENT
   local step_size = command and command.args and command.args.stepSize or nil
   step_size = tonumber(step_size)
   if step_size == nil then
@@ -803,6 +893,7 @@ local function handle_stateless_switch_level_step(device, command)
   end
 end
 
+-- BUILD_FEATURE stateless_level_steps END
 local function build_capability_handlers()
   local handlers = {}
 
@@ -815,9 +906,9 @@ local function build_capability_handlers()
 
     handlers[cap_id][cmd_name] = function(_, device, command)
       local value = raw_value
-      if type(raw_value) == "function" then
+      if type(raw_value) == TYPE_FUNCTION then
         value = raw_value(command)
-      elseif type(raw_value) == "string" and command.args and command.args[raw_value] ~= nil then
+      elseif type(raw_value) == TYPE_STRING and command.args and command.args[raw_value] ~= nil then
         value = command.args[raw_value]
       end
 
@@ -846,8 +937,7 @@ local function build_capability_handlers()
   -- Shared commands can have different family writers and arguments.
   -- Select the current device's contract when the command is invoked.
   local registered_family_commands = {}
-  for _, definitions_by_model in pairs(registry.all()) do
-    for _, definition in pairs(definitions_by_model) do
+  local function register_family_commands(definition)
       for _, family_command in ipairs(definition.capability_commands or {}) do
         local capability_id = family_command.capability_id
         local command_name = family_command.command_name
@@ -864,6 +954,13 @@ local function build_capability_handlers()
                 if own_command.argument_name ~= nil then
                   value = command.args and command.args[own_command.argument_name] or nil
                 end
+                -- BUILD_FEATURE dynamic_endpoint_children BEGIN
+                if own_command.manual_child == true then
+                  local writer = preset.protocol_writers and preset.protocol_writers[own_command.mapping_name]
+                  if is_child_device(device) or type(writer) ~= TYPE_FUNCTION then return false end
+                  return writer(device, value, command, driver)
+                end
+                -- BUILD_FEATURE dynamic_endpoint_children END
                 return send(device, command, own_command.mapping_name, value)
               end
             end
@@ -871,12 +968,19 @@ local function build_capability_handlers()
           end
         end
       end
-    end
+    for _, variant in ipairs(definition.device_variants or {}) do register_family_commands(variant.definition) end
+  end
+  for _, definitions_by_model in pairs(registry.all()) do
+    for _, definition in pairs(definitions_by_model) do register_family_commands(definition) end
   end
 
   handlers[capabilities.switch.ID] = handlers[capabilities.switch.ID] or {}
   handlers[capabilities.switch.ID][capabilities.switch.commands.on.NAME] = function(driver, device, command)
     -- BUILD_FEATURE dynamic_endpoint_children BEGIN
+    local child_contract = is_child_device(device) and preset_cache[device]
+    if child_contract and type(child_contract.child_switch_command) == TYPE_FUNCTION then
+      return child_contract.child_switch_command(device, command, true)
+    end
     if not child_mapping_allowed(get_preset(device), device, "switch") then return end
     -- BUILD_FEATURE dynamic_endpoint_children END
     switch_command_router.route({
@@ -898,6 +1002,10 @@ local function build_capability_handlers()
   end
   handlers[capabilities.switch.ID][capabilities.switch.commands.off.NAME] = function(driver, device, command)
     -- BUILD_FEATURE dynamic_endpoint_children BEGIN
+    local child_contract = is_child_device(device) and preset_cache[device]
+    if child_contract and type(child_contract.child_switch_command) == TYPE_FUNCTION then
+      return child_contract.child_switch_command(device, command, false)
+    end
     if not child_mapping_allowed(get_preset(device), device, "switch") then return end
     -- BUILD_FEATURE dynamic_endpoint_children END
     switch_command_router.route({
@@ -912,12 +1020,15 @@ local function build_capability_handlers()
     })
   end
 
+-- BUILD_FEATURE stateless_level_steps BEGIN
+-- CONTRACT_SECTION step_handler
   handlers[STATELESS_SWITCH_LEVEL_STEP_ID] = {
     [STATELESS_SWITCH_LEVEL_STEP_COMMAND] = function(_, device, command)
       handle_stateless_switch_level_step(device, command)
     end,
   }
 
+-- BUILD_FEATURE stateless_level_steps END
   handlers[capabilities.alarm.ID] = {
     [capabilities.alarm.commands.off.NAME] = function(_, device, command)
       local handled = send_ias_warning_command(
@@ -944,7 +1055,7 @@ local function build_capability_handlers()
     end,
     [capabilities.alarm.commands.strobe.NAME] = function(_, device, command)
       local handled = send_ias_warning_command(
-        device, command.component, IAS_WARNING_MODE_EMERGENCY, true,
+        device, command.component, IAS_WARNING_MODE_STOP, true,
         IAS_WARNING_LEVEL_LOW, DEFAULT_IAS_WARNING_DURATION
       )
       if not handled then
@@ -968,10 +1079,12 @@ local function build_capability_handlers()
     end,
   }
 
+-- BUILD_FEATURE window_shade_commands BEGIN
+-- CONTRACT_SECTION shade_handlers
   handlers[capabilities.windowShadePreset.ID] = {
     [capabilities.windowShadePreset.commands.setPresetPosition.NAME] = function(_, device, command)
       local level = command.args and command.args.position or nil
-      if type(level) ~= "number" then
+      if type(level) ~= TYPE_NUMBER then
         return
       end
 
@@ -984,6 +1097,7 @@ local function build_capability_handlers()
     end,
   }
 
+-- BUILD_FEATURE window_shade_commands END
   handlers[capabilities.energyMeter.ID] = handlers[capabilities.energyMeter.ID] or {}
   handlers[capabilities.energyMeter.ID][capabilities.energyMeter.commands.resetEnergyMeter.NAME] =
     energy_reset.handle_reset
@@ -995,16 +1109,16 @@ local function build_capability_handlers()
         return
       end
       -- BUILD_FEATURE dynamic_endpoint_children BEGIN
-      if is_child_device(device) and type(preset.child_refresh) == "function" then
+      if is_child_device(device) and type(preset.child_refresh) == TYPE_FUNCTION then
         preset.child_refresh(device, preset)
         return
       end
-      if not is_child_device(device) and type(preset.parent_refresh) == "function" then
+      if not is_child_device(device) and type(preset.parent_refresh) == TYPE_FUNCTION then
         preset.parent_refresh(device, preset)
         return
       end
       -- BUILD_FEATURE dynamic_endpoint_children END
-      if type(preset.parent_refresh) == "function" then
+      if type(preset.parent_refresh) == TYPE_FUNCTION then
         preset.parent_refresh(device, preset, driver)
         return
       end
@@ -1012,7 +1126,7 @@ local function build_capability_handlers()
         preset:send_state_request(device)
       end
       if preset.zcl_clusters then
-        if type(preset.zcl_refresh_before_read_all) == "function" then
+        if type(preset.zcl_refresh_before_read_all) == TYPE_FUNCTION then
           preset.zcl_refresh_before_read_all(device, preset)
         end
         zcl.read_all_attributes(device, preset.zcl_clusters)
@@ -1034,6 +1148,8 @@ local function build_capability_handlers()
         return
       end
 
+-- BUILD_FEATURE ef00_power_polling BEGIN
+-- CONTRACT_SECTION poll_command
       if not supports_ef00_power_polling(device, preset) then
         return
       end
@@ -1045,9 +1161,12 @@ local function build_capability_handlers()
 
       device:set_field(EF00_POWER_POLL_INTERVAL_FIELD, interval, { persist = true })
       start_ef00_power_polling(device, preset)
+-- BUILD_FEATURE ef00_power_polling END
     end
   end
 
+-- BUILD_FEATURE ir_commands BEGIN
+-- CONTRACT_SECTION ir_handlers
   if learn_ir_code_metadata ~= nil then
     handlers[learn_ir_code_metadata.capability_id] = handlers[learn_ir_code_metadata.capability_id] or {}
     handlers[learn_ir_code_metadata.capability_id][learn_ir_code_metadata.command_name] = function(_, device, command)
@@ -1075,10 +1194,10 @@ local function build_capability_handlers()
 
       local args = command.args or {}
       local value = args[ir_code_to_send_metadata.argument_name]
-      if type(value) ~= "string" and type(args.value) == "string" then
+      if type(value) ~= TYPE_STRING and type(args.value) == TYPE_STRING then
         value = args.value
       end
-      if type(value) ~= "string" or value == "" then
+      if type(value) ~= TYPE_STRING or value == "" then
         return
       end
 
@@ -1086,6 +1205,7 @@ local function build_capability_handlers()
     end
   end
 
+-- BUILD_FEATURE ir_commands END
   return handlers
 end
 
@@ -1107,6 +1227,15 @@ local driver_template = {
         -- BUILD_FEATURE dynamic_endpoint_children BEGIN
         if activate_expected_child(driver, device) then return end
 
+        if preserve_manual_child(driver, device) then
+          preset_cache[device] = nil
+          if device.thread and type(device.thread.call_with_delay) == TYPE_FUNCTION then
+            device.thread:call_with_delay(1, function()
+              activate_expected_child(driver, device)
+            end, "revalidate manual child")
+          end
+          return
+        end
         schedule_unexpected_child_cleanup(driver, device, function()
           return activate_expected_child(driver, device)
         end)
@@ -1120,8 +1249,8 @@ local driver_template = {
       local definition = resolve_definition(device)
       local valid_parent_profiles = definition and definition.valid_parent_profiles
       if definition and definition.profile and device.profile.id ~= definition.profile and
-          not (type(definition.parent_profile_matches) == "function" and definition.parent_profile_matches(device)) and
-          (type(valid_parent_profiles) ~= "table" or valid_parent_profiles[device.profile.id] ~= true) then
+          not (type(definition.parent_profile_matches) == TYPE_FUNCTION and definition.parent_profile_matches(device)) and
+          (type(valid_parent_profiles) ~= TYPE_TABLE or valid_parent_profiles[device.profile.id] ~= true) then
         device:try_update_metadata({ profile = definition.profile })
       end
 
@@ -1131,9 +1260,13 @@ local driver_template = {
       local preset = get_preset(device)
       start_preset_runtime(device, preset)
       battery_refresh.start_daily(device)
+-- BUILD_FEATURE window_shade_commands BEGIN
+-- CONTRACT_SECTION shade_init
       emit_window_shade_preset_state(device)
+-- BUILD_FEATURE window_shade_commands END
       custom_capability_runtime.maybe_request_initial_custom_state(device, preset)
       -- BUILD_FEATURE dynamic_endpoint_children BEGIN
+      restore_manual_children(driver, device, definition)
       schedule_dynamic_child_creation(driver, device, definition)
       -- BUILD_FEATURE dynamic_endpoint_children END
     end,
@@ -1178,20 +1311,26 @@ local driver_template = {
       end
 
       local preset = get_preset(device)
-      if definition ~= nil and type(definition.preferences_changed) == "function" then
+      if definition ~= nil and type(definition.preferences_changed) == TYPE_FUNCTION then
         definition.preferences_changed(device, args.old_st_store.preferences)
       end
       if preset then
         preset:apply_preferences_changed(device, args.old_st_store.preferences)
         if preset.zcl_clusters then
           zcl.emit_power_polling_state(device, preset.zcl_clusters)
+-- BUILD_FEATURE ef00_power_polling BEGIN
+-- CONTRACT_SECTION poll_info_changed
         else
           emit_ef00_power_polling_state(device, preset)
+-- BUILD_FEATURE ef00_power_polling END
         end
       end
 
       battery_refresh.start_daily(device)
+-- BUILD_FEATURE window_shade_commands BEGIN
+-- CONTRACT_SECTION shade_info_changed
       emit_window_shade_preset_state(device)
+-- BUILD_FEATURE window_shade_commands END
       refresh_runtime_metadata(device, definition, profile_changed)
     end,
   },
@@ -1205,12 +1344,13 @@ local driver = ZigbeeDriver("tuya-universal", driver_template)
 local dispatcher = driver.zigbee_message_dispatcher
 local dispatch = dispatcher.dispatch
 function dispatcher:dispatch(driver, device, zb_rx, ...)
+  standard_invalid.filter(zb_rx)
   if zcl.retry_reporting_on_rx then zcl.retry_reporting_on_rx(device, zb_rx) end
   local preset = get_preset(device)
   if preset and preset.zigbee_message_handler then
     preset.zigbee_message_handler(device, zb_rx)
   end
-  if device:supports_capability_by_id(capabilities.signalStrength.ID, "main") then
+  if device:supports_capability_by_id(capabilities.signalStrength.ID, MAIN_COMPONENT) then
     local options = { visibility = { displayed = false } }
     device:emit_event(capabilities.signalStrength.lqi(zb_rx.lqi.value, options))
     if zb_rx.rssi.value <= 0 then

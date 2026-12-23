@@ -157,7 +157,7 @@ local function start_pool_chlorine_keepalive(device)
 
   local previous_timer = device:get_field(POOL_CHLORINE_KEEPALIVE_FIELD)
   if previous_timer ~= nil and type(previous_timer.cancel) == "function" then
-    previous_timer:cancel()
+    device.thread:cancel_timer(previous_timer)
   end
 
   schedule_pool_chlorine_keepalive(device)
@@ -175,7 +175,7 @@ local function start_hourly_th_time_updates(device, preset)
 
   local previous_timer = device:get_field(TH_FORCE_TIME_FIELD)
   if previous_timer ~= nil and type(previous_timer.cancel) == "function" then
-    previous_timer:cancel()
+    device.thread:cancel_timer(previous_timer)
   end
 
   local schedule_next
@@ -539,7 +539,11 @@ local pool_chlorine_meter = {
       read_only = true,
     }),
 
-    tuya.dp_numeric(11, { name = "ec", emit = emit.ylPoolConductivity(), read_only = true }),
+    tuya.dp_numeric(11, {
+      name = "ec", emit = emit.ylPoolConductivity(), read_only = true,
+      -- BLE-YL01 conductivity is a nonnegative unsigned32 raw counter.
+      from_device = function(value, _, datapoint) return datapoint and datapoint.int_value or value end,
+    }),
 
     tuya.dp_numeric(101, { name = "orp", emit = emit.poolOrpChlorineMeter(), read_only = true }),
 
@@ -1817,8 +1821,16 @@ local function zt08_time_handler(device)
   return sent == true
 end
 
+local zt08_temperature = converter.from_only(function(value)
+  local number_value = tonumber(value)
+  if number_value == nil then return nil end
+  local low_word = number_value % 0x10000
+  if low_word >= 0x8000 then low_word = low_word - 0x10000 end
+  return low_word / 10
+end)
+
 local zt08 = {
-  probe_temperature(1, emit.temperature("C")),
+  probe_temperature(1, emit.temperature("C"), zt08_temperature),
   tuya.dp_humidity(2, { emit = emit.humidity(), scale = 1, read_only = true }),
   probe_battery_state(emit.zt08BatteryState()),
   tuya.dp_enum(17, {
@@ -1830,7 +1842,7 @@ local zt08 = {
       [1] = "12h",
     })),
   }),
-  probe_temperature(38, emit.temperatureProbe2aaa()),
+  probe_temperature(38, emit.temperatureProbe2aaa(), zt08_temperature),
 }
 
 register_sensor_definition({

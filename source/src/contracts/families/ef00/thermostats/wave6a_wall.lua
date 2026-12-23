@@ -81,7 +81,7 @@ local futurehome = {
   package_group = "wall",
   query_on_configure = false,
   time_start = "2000",
-  tuya.dp_system_mode(1, {
+  tuya.dp_system_mode(1, { datatype = tuya.DP_TYPE_BOOL,
     name = "system_mode",
     converter = converter.lookup_from_to({ off = false, heat = true }),
     emit = emit.thermostat_mode(),
@@ -169,7 +169,7 @@ end
 
 local function e40_mode_from_device(value, device)
   local mode = ({ [0] = "heat", [1] = "cool" })[tonumber(value)] or "heat"
-  device:set_field(E40_MODE_FIELD, mode, { persist = false })
+  device:set_field(E40_MODE_FIELD, mode, { persist = true })
   if device:get_field(E40_POWER_FIELD) == false then
     return "off"
   end
