@@ -4,7 +4,9 @@
 -- is a plain switch for that one outlet, which lets voice assistants
 -- (Alexa, Google Home) list the outlet as its own device. Off by default:
 -- the child is only created when the parent's boolean preference is on, and
--- removed again when it is turned off.
+-- removed again when it is turned off. While the preference is on, a child
+-- deleted in the app comes back at the parent's next init: turn the
+-- preference off to remove it.
 --
 -- Uses the dynamic_endpoint_children runtime hooks (allow_child_devices,
 -- is_expected_child, create_child_devices, child_runtime_start,
@@ -19,6 +21,11 @@ local outlet_child = {}
 local PROFILE = "plugs-outlet-child"
 local PENDING_PREFIX = "_outlet_child_pending_"
 local PENDING_SECONDS = 30
+local DELETING_PREFIX = "_outlet_child_deleting_"
+-- After a preference change, check again once the hub has finished creating
+-- or deleting the child (quick on/off/on toggles otherwise race).
+local RECHECK_SECONDS = 10
+local RECHECK_TRIES = 3
 local CLUSTER_ON_OFF = 0x0006
 local ATTR_ON_OFF = 0x0000
 
@@ -88,17 +95,25 @@ function outlet_child.attach(definition, spec)
   definition.auxiliary_profiles = auxiliary
   definition.allow_child_devices = true
 
+  -- Returns true when it is waiting on the hub (a child still being deleted).
   local function sync(driver, device)
-    if type(driver) ~= "table" then return end
+    if type(driver) ~= "table" then return false end
     local child = child_for(device, component)
+    local deleting_field = DELETING_PREFIX .. component
+    local deleting = device:get_field(deleting_field)
+    if child == nil and deleting ~= nil then
+      device:set_field(deleting_field, nil, { persist = false })
+      deleting = nil
+    end
     if enabled(device, preference) then
       if child ~= nil then
+        if deleting ~= nil and child.id == deleting then return true end
         mirror(device, component, child)
-        return
+        return false
       end
       local field = PENDING_PREFIX .. component
       local last, now = device:get_field(field), os.time()
-      if type(last) == "number" and now >= last and now - last < PENDING_SECONDS then return end
+      if type(last) == "number" and now >= last and now - last < PENDING_SECONDS then return false end
       device:set_field(field, now, { persist = false })
       driver:try_create_device({
         type = "EDGE_CHILD",
@@ -108,9 +123,24 @@ function outlet_child.attach(definition, spec)
         label = string.format("%s %s", device.label or "Plug", spec.label),
         vendor_provided_label = spec.label,
       })
-    elseif child ~= nil and type(driver.try_delete_device) == "function" then
-      driver:try_delete_device(child.id)
+    else
+      device:set_field(PENDING_PREFIX .. component, nil, { persist = false })
+      if child ~= nil and type(driver.try_delete_device) == "function" then
+        device:set_field(deleting_field, child.id, { persist = false })
+        driver:try_delete_device(child.id)
+      end
     end
+    return false
+  end
+
+  local function recheck(driver, device, tries)
+    if tries <= 0 or type(device.thread) ~= "table" or
+        type(device.thread.call_with_delay) ~= "function" then
+      return
+    end
+    device.thread:call_with_delay(RECHECK_SECONDS, function()
+      if sync(driver, device) then recheck(driver, device, tries - 1) end
+    end, "outlet child recheck")
   end
 
   definition.create_child_devices = sync
@@ -121,11 +151,16 @@ function outlet_child.attach(definition, spec)
       previous_preferences_changed(device, old_preferences, driver)
     end
     local old = type(old_preferences) == "table" and old_preferences[preference] == true
-    if old ~= enabled(device, preference) then sync(driver, device) end
+    if old ~= enabled(device, preference) then
+      sync(driver, device)
+      recheck(driver, device, RECHECK_TRIES)
+    end
   end
 
+  -- With the preference off, a late-arriving child is unexpected and removed.
   definition.is_expected_child = function(parent, child)
-    return child.parent_assigned_child_key == component and only_main_switch(child)
+    return child.parent_assigned_child_key == component and only_main_switch(child) and
+      enabled(parent, preference)
   end
 
   definition.child_runtime_start = function(child, _, parent)
@@ -143,16 +178,21 @@ function outlet_child.attach(definition, spec)
   end
 
   -- Send the command to the parent's outlet; the plug's report updates both.
+  -- Like the parent's own switch path, turning on starts a power-poll burst.
   definition.child_switch_command = function(child, command, on)
     local parent = parent_of(child, component)
     if parent == nil or type(command) ~= "table" or command.component ~= "main" or
         type(on) ~= "boolean" then
       return false
     end
-    return zcl.send_named_command(parent, definition.zcl_clusters, "switch", on, {
+    local handled = zcl.send_named_command(parent, definition.zcl_clusters, "switch", on, {
       component_id = component,
       zcl_clusters = definition.zcl_clusters,
     })
+    if handled and on and type(zcl.begin_power_poll_burst) == "function" then
+      zcl.begin_power_poll_burst(parent, definition.zcl_clusters)
+    end
+    return handled
   end
 
   return definition

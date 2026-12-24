@@ -450,7 +450,8 @@ local mercator_spp02gip = build_tuya_dual_metered_plug("plugs-mercator-spp02gip"
 })
 -- Optional separate device for outlet 2 (preference "Outlet 2 as a separate
 -- device", off by default), so voice assistants can control it on its own.
--- Both definitions share the rpt-too profile, which carries the preference.
+-- Both definitions build the rpt-too profile; the preference is on both base
+-- profiles (plugs-mercator-spp02gip, plugs-dual-metered-outage) and on rpt-too.
 for _, definition in ipairs({ tuya_dual_metered_outage, mercator_spp02gip }) do
   outlet_child.attach(definition, {
     component = "switch2",

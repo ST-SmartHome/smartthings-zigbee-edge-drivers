@@ -58,7 +58,7 @@
             }
           ],
           "origin": {
-            "line": 822,
+            "line": 835,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -202,7 +202,7 @@
             }
           ],
           "origin": {
-            "line": 823,
+            "line": 836,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -358,7 +358,7 @@
             }
           ],
           "origin": {
-            "line": 824,
+            "line": 837,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -643,7 +643,7 @@
             }
           ],
           "origin": {
-            "line": 834,
+            "line": 847,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -659,7 +659,7 @@
             }
           ],
           "origin": {
-            "line": 866,
+            "line": 879,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -966,7 +966,7 @@
             }
           ],
           "origin": {
-            "line": 858,
+            "line": 871,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1034,7 +1034,7 @@
             }
           ],
           "origin": {
-            "line": 870,
+            "line": 883,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1066,7 +1066,7 @@
             }
           ],
           "origin": {
-            "line": 897,
+            "line": 910,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1090,7 +1090,7 @@
             }
           ],
           "origin": {
-            "line": 973,
+            "line": 986,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1118,7 +1118,7 @@
             }
           ],
           "origin": {
-            "line": 979,
+            "line": 992,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1142,7 +1142,7 @@
             }
           ],
           "origin": {
-            "line": 1001,
+            "line": 1014,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1158,7 +1158,7 @@
             }
           ],
           "origin": {
-            "line": 1020,
+            "line": 1033,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1226,7 +1226,7 @@
             }
           ],
           "origin": {
-            "line": 874,
+            "line": 887,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1250,7 +1250,7 @@
             }
           ],
           "origin": {
-            "line": 959,
+            "line": 972,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1266,7 +1266,7 @@
             }
           ],
           "origin": {
-            "line": 997,
+            "line": 1010,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1290,7 +1290,7 @@
             }
           ],
           "origin": {
-            "line": 1341,
+            "line": 1354,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1418,7 +1418,7 @@
             }
           ],
           "origin": {
-            "line": 878,
+            "line": 891,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1434,7 +1434,7 @@
             }
           ],
           "origin": {
-            "line": 986,
+            "line": 999,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1462,7 +1462,7 @@
             }
           ],
           "origin": {
-            "line": 990,
+            "line": 1003,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1498,7 +1498,7 @@
             }
           ],
           "origin": {
-            "line": 1011,
+            "line": 1024,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1578,7 +1578,7 @@
             }
           ],
           "origin": {
-            "line": 905,
+            "line": 918,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1646,7 +1646,7 @@
             }
           ],
           "origin": {
-            "line": 912,
+            "line": 925,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1754,7 +1754,7 @@
             }
           ],
           "origin": {
-            "line": 916,
+            "line": 929,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1822,7 +1822,7 @@
             }
           ],
           "origin": {
-            "line": 930,
+            "line": 943,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1898,7 +1898,7 @@
             }
           ],
           "origin": {
-            "line": 934,
+            "line": 947,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -1978,7 +1978,7 @@
             }
           ],
           "origin": {
-            "line": 940,
+            "line": 953,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -2046,7 +2046,7 @@
             }
           ],
           "origin": {
-            "line": 947,
+            "line": 960,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -2114,7 +2114,7 @@
             }
           ],
           "origin": {
-            "line": 951,
+            "line": 964,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -2182,7 +2182,7 @@
             }
           ],
           "origin": {
-            "line": 955,
+            "line": 968,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -2266,7 +2266,7 @@
             }
           ],
           "origin": {
-            "line": 965,
+            "line": 978,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -2282,7 +2282,7 @@
             }
           ],
           "origin": {
-            "line": 1028,
+            "line": 1041,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -2487,7 +2487,7 @@
             }
           ],
           "origin": {
-            "line": 1007,
+            "line": 1020,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -2555,7 +2555,7 @@
             }
           ],
           "origin": {
-            "line": 1024,
+            "line": 1037,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -2659,7 +2659,7 @@
             }
           ],
           "origin": {
-            "line": 1081,
+            "line": 1094,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -2727,7 +2727,7 @@
             }
           ],
           "origin": {
-            "line": 1032,
+            "line": 1045,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -2795,7 +2795,7 @@
             }
           ],
           "origin": {
-            "line": 1036,
+            "line": 1049,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -3039,7 +3039,7 @@
             }
           ],
           "origin": {
-            "line": 1040,
+            "line": 1053,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -3283,7 +3283,7 @@
             }
           ],
           "origin": {
-            "line": 1044,
+            "line": 1057,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -3531,7 +3531,7 @@
             }
           ],
           "origin": {
-            "line": 1048,
+            "line": 1061,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -3775,7 +3775,7 @@
             }
           ],
           "origin": {
-            "line": 1053,
+            "line": 1066,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -4019,7 +4019,7 @@
             }
           ],
           "origin": {
-            "line": 1057,
+            "line": 1070,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -4271,7 +4271,7 @@
             }
           ],
           "origin": {
-            "line": 1061,
+            "line": 1074,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -4519,7 +4519,7 @@
             }
           ],
           "origin": {
-            "line": 1067,
+            "line": 1080,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -4626,7 +4626,7 @@
             }
           ],
           "origin": {
-            "line": 1072,
+            "line": 1085,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -4737,7 +4737,7 @@
             }
           ],
           "origin": {
-            "line": 1076,
+            "line": 1089,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -4928,7 +4928,7 @@
             }
           ],
           "origin": {
-            "line": 1107,
+            "line": 1120,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -4952,7 +4952,7 @@
             }
           ],
           "origin": {
-            "line": 1243,
+            "line": 1256,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -4988,7 +4988,7 @@
             }
           ],
           "origin": {
-            "line": 1249,
+            "line": 1262,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5008,7 +5008,7 @@
             }
           ],
           "origin": {
-            "line": 1262,
+            "line": 1275,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5208,7 +5208,7 @@
             }
           ],
           "origin": {
-            "line": 1132,
+            "line": 1145,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5415,7 +5415,7 @@
             }
           ],
           "origin": {
-            "line": 1150,
+            "line": 1163,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5431,7 +5431,7 @@
             }
           ],
           "origin": {
-            "line": 1179,
+            "line": 1192,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5447,7 +5447,7 @@
             }
           ],
           "origin": {
-            "line": 1183,
+            "line": 1196,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5603,7 +5603,7 @@
             }
           ],
           "origin": {
-            "line": 1195,
+            "line": 1208,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5619,7 +5619,7 @@
             }
           ],
           "origin": {
-            "line": 1234,
+            "line": 1247,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5639,7 +5639,7 @@
             }
           ],
           "origin": {
-            "line": 1238,
+            "line": 1251,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5655,7 +5655,7 @@
             }
           ],
           "origin": {
-            "line": 1258,
+            "line": 1271,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5762,7 +5762,7 @@
             }
           ],
           "origin": {
-            "line": 1187,
+            "line": 1200,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5869,7 +5869,7 @@
             }
           ],
           "origin": {
-            "line": 1191,
+            "line": 1204,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -5992,7 +5992,7 @@
             }
           ],
           "origin": {
-            "line": 1280,
+            "line": 1293,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -6288,7 +6288,7 @@
             }
           ],
           "origin": {
-            "line": 1288,
+            "line": 1301,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -6304,7 +6304,7 @@
             }
           ],
           "origin": {
-            "line": 1337,
+            "line": 1350,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -6348,7 +6348,7 @@
             }
           ],
           "origin": {
-            "line": 1393,
+            "line": 1406,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -6504,7 +6504,7 @@
             }
           ],
           "origin": {
-            "line": 1330,
+            "line": 1343,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -6685,7 +6685,7 @@
             }
           ],
           "origin": {
-            "line": 1366,
+            "line": 1379,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -6721,7 +6721,7 @@
             }
           ],
           "origin": {
-            "line": 1380,
+            "line": 1393,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -6976,7 +6976,7 @@
             }
           ],
           "origin": {
-            "line": 1376,
+            "line": 1389,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -7157,7 +7157,7 @@
             }
           ],
           "origin": {
-            "line": 1389,
+            "line": 1402,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -7383,7 +7383,7 @@
             }
           ],
           "origin": {
-            "line": 1404,
+            "line": 1417,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -7605,7 +7605,7 @@
             }
           ],
           "origin": {
-            "line": 1410,
+            "line": 1423,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
@@ -7637,7 +7637,7 @@
             }
           ],
           "origin": {
-            "line": 1415,
+            "line": 1428,
             "source": "contracts/families/zcl/switches/switches.lua"
           },
           "owner": {
