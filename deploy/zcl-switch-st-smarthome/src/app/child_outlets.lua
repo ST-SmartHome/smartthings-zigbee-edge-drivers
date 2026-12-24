@@ -69,19 +69,57 @@ end
 -- Child creation is asynchronous: an infoChanged right after a request
 -- (e.g. from a driver switch) would otherwise request a second child.
 local CREATE_GUARD_SECONDS=120
+-- After creating or deleting a child, check again once the hub has caught up:
+-- a quick on/off/on of the preference otherwise ends with the wrong result.
+local RECHECK_SECONDS=10
+local RECHECK_TRIES=3
+local RECHECK_FIELD="st_smarthome_child_recheck"
+-- A delete the hub hasn't finished within this time is treated as failed.
+local DELETE_WAIT_SECONDS=60
+local function deleting_key(component_id)
+return "st_smarthome_child_deleting_" .. component_id
+end
+local function deleting_at_key(component_id)
+return "st_smarthome_child_deleting_at_" .. component_id
+end
+-- The child id we asked the hub to delete, while that request is recent.
+local function pending_delete(device,component_id)
+local id=device:get_field(deleting_key(component_id))
+local at=device:get_field(deleting_at_key(component_id))
+if id ~=nil and type(at)=="number" and os.time()>=at and os.time()-at < DELETE_WAIT_SECONDS then
+return id
+end
+device:set_field(deleting_key(component_id),nil)
+device:set_field(deleting_at_key(component_id),nil)
+return nil
+end
+local schedule_recheck
 -- Create/remove children to match the definition and the parent's preference.
-function child_outlets.sync_parent(driver,device)
+-- Returns true when the result still depends on the hub (create/delete sent).
+local function sync_outlets(driver,device)
 local outlets=outlets_for(device)
 if outlets==nil then
-return
+return false
 end
+local waiting=false
 for component_id,suffix in pairs(outlets)do
 local child=device:get_child_by_parent_assigned_key(component_id)
+local deleting=pending_delete(device,component_id)
+if child==nil and deleting ~=nil then
+device:set_field(deleting_key(component_id),nil)
+device:set_field(deleting_at_key(component_id),nil)
+deleting=nil
+end
 if enabled(device)and has_component(device,component_id)then
 local requested_key="st_smarthome_child_requested_" .. component_id
 local requested=device:get_field(requested_key)
-if child==nil and type(requested)=="number" and os.time()-requested < CREATE_GUARD_SECONDS then
+if child ~=nil and deleting ~=nil and child.id==deleting then
+-- Still being deleted from an earlier "off": wait, then create a new one.
+log.info(string.format("child device for %s %s is being removed",tostring(device.label),component_id))
+waiting=true
+elseif child==nil and type(requested)=="number" and os.time()-requested < CREATE_GUARD_SECONDS then
 log.info(string.format("child device for %s %s already requested",tostring(device.label),component_id))
+waiting=true
 elseif child==nil then
 log.info(string.format("creating child device for %s %s",tostring(device.label),component_id))
 device:set_field(requested_key,os.time())
@@ -93,13 +131,46 @@ parent_device_id=device.id,
 parent_assigned_child_key=component_id,
 vendor_provided_label=suffix,
 })
+waiting=true
 else
 mirror_current(device,component_id,child)
 end
 elseif child ~=nil and not enabled(device)then
+if deleting ~=child.id then
 log.info(string.format("removing child device for %s %s",tostring(device.label),component_id))
+device:set_field(deleting_key(component_id),child.id)
+device:set_field(deleting_at_key(component_id),os.time())
 driver:try_delete_device(child.id)
 end
+waiting=true
+end
+end
+return waiting
+end
+schedule_recheck=function(driver,device)
+local tries=device:get_field(RECHECK_FIELD)
+if type(tries)=="number" and tries > 0 then
+return
+end
+if device.thread==nil or type(device.thread.call_with_delay)~="function" then
+return
+end
+local function run(left)
+device.thread:call_with_delay(RECHECK_SECONDS,function()
+if sync_outlets(driver,device)and left > 1 then
+device:set_field(RECHECK_FIELD,left-1)
+run(left-1)
+else
+device:set_field(RECHECK_FIELD,nil)
+end
+end,"outlet child recheck")
+end
+device:set_field(RECHECK_FIELD,RECHECK_TRIES)
+run(RECHECK_TRIES)
+end
+function child_outlets.sync_parent(driver,device)
+if sync_outlets(driver,device)then
+schedule_recheck(driver,device)
 end
 end
 -- Returns false when the child isn't one we manage (caller cleans it up).
@@ -110,7 +181,8 @@ return false
 end
 local outlets=outlets_for(parent)
 local component_id=child.parent_assigned_child_key
-if outlets==nil or outlets[component_id]==nil then
+-- With the preference off, a child that arrives late is removed.
+if outlets==nil or outlets[component_id]==nil or not enabled(parent)then
 return false
 end
 mirror_current(parent,component_id,child)
