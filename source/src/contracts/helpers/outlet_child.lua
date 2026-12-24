@@ -113,7 +113,8 @@ function outlet_child.attach(definition, spec)
       end
       local field = PENDING_PREFIX .. component
       local last, now = device:get_field(field), os.time()
-      if type(last) == "number" and now >= last and now - last < PENDING_SECONDS then return false end
+      -- A create is still in flight (even across an off/on): don't send another.
+      if type(last) == "number" and now >= last and now - last < PENDING_SECONDS then return true end
       device:set_field(field, now, { persist = false })
       driver:try_create_device({
         type = "EDGE_CHILD",
@@ -124,7 +125,6 @@ function outlet_child.attach(definition, spec)
         vendor_provided_label = spec.label,
       })
     else
-      device:set_field(PENDING_PREFIX .. component, nil, { persist = false })
       if child ~= nil and type(driver.try_delete_device) == "function" then
         device:set_field(deleting_field, child.id, { persist = false })
         driver:try_delete_device(child.id)
