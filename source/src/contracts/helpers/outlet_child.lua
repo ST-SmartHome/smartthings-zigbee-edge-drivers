@@ -22,6 +22,8 @@ local PROFILE = "plugs-outlet-child"
 local PENDING_PREFIX = "_outlet_child_pending_"
 local PENDING_SECONDS = 30
 local DELETING_PREFIX = "_outlet_child_deleting_"
+-- A delete the hub hasn't finished within this time is treated as failed.
+local DELETE_WAIT_SECONDS = 60
 -- After a preference change, check again once the hub has finished creating
 -- or deleting the child (quick on/off/on toggles otherwise race).
 local RECHECK_SECONDS = 10
@@ -101,8 +103,12 @@ function outlet_child.attach(definition, spec)
     local child = child_for(device, component)
     local deleting_field = DELETING_PREFIX .. component
     local deleting = device:get_field(deleting_field)
-    if child == nil and deleting ~= nil then
+    local deleting_at = device:get_field(deleting_field .. "_at")
+    local now = os.time()
+    if deleting ~= nil and (child == nil or type(deleting_at) ~= "number" or now < deleting_at or
+        now - deleting_at >= DELETE_WAIT_SECONDS) then
       device:set_field(deleting_field, nil, { persist = false })
+      device:set_field(deleting_field .. "_at", nil, { persist = false })
       deleting = nil
     end
     if enabled(device, preference) then
@@ -112,7 +118,7 @@ function outlet_child.attach(definition, spec)
         return false
       end
       local field = PENDING_PREFIX .. component
-      local last, now = device:get_field(field), os.time()
+      local last = device:get_field(field)
       -- A create is still in flight (even across an off/on): don't send another.
       if type(last) == "number" and now >= last and now - last < PENDING_SECONDS then return true end
       device:set_field(field, now, { persist = false })
@@ -125,9 +131,12 @@ function outlet_child.attach(definition, spec)
         vendor_provided_label = spec.label,
       })
     else
+      if child ~= nil and deleting == child.id then return true end
       if child ~= nil and type(driver.try_delete_device) == "function" then
         device:set_field(deleting_field, child.id, { persist = false })
+        device:set_field(deleting_field .. "_at", now, { persist = false })
         driver:try_delete_device(child.id)
+        return true
       end
     end
     return false
