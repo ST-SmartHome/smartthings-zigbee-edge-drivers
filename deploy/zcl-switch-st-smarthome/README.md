@@ -9,12 +9,12 @@ and supports every device the upstream driver does. On top of that it adds fixes
 
 | Change | Why |
 |---|---|
-| **Outlet 2 as its own device** (optional child device) | Upstream exposes outlet 2 only as a second component of one device. Alexa and Google Home only see a device's main switch, so outlet 2 couldn't be controlled from either of them. The child device is a plain switch that forwards to outlet 2 and mirrors its state. |
-| **Correct energy (kWh)** | The SPP02GIP reports a bogus SimpleMetering multiplier/divisor pair (a 0x200010 ratio). Upstream trusts it, so energy showed as billions of kWh (for example 61.63 kWh displayed as 12,924,846,384 kWh). This driver always uses ÷100 for this plug, as Zigbee2MQTT does. |
-| **Quieter, adjustable reporting** | Defaults: voltage on a 3 V change (at most once a minute), power on 5 W (the SmartThings default), current on 50 mA (Zigbee2MQTT's value for this plug), each with a 10-minute heartbeat. Upstream reported every 1 W / 1 mA / 1 V, up to every 5 s, which flooded device history. The thresholds and the minimum interval are adjustable in device Settings. The SPP02GIP firmware ignores the configured change threshold, so the driver also applies it itself: a reading within the threshold of the last one shown is dropped, except for a 10-minute heartbeat. |
-| **Per-outlet Auto Off Timer** | An *Auto Off Timer* control (minutes, 0–720) on each outlet and on the Outlet 2 device, also usable in routines. Setting it turns the outlet on, and the plug itself turns it off again after that time, so the timer keeps running if the hub restarts. (Upstream's seconds-based countdown mapping sends a raw payload that the SmartThings SDK rejects, so it never reaches the plug: wonjj6768/smartthings-zigbee-edge-drivers#29.) |
+| **Outlet 2 as its own device** (optional child device) | Upstream exposes outlet 2 only as a second component of one device. Alexa and Google Home only see a device's main switch, so outlet 2 couldn't be controlled from either of them. The child device is a plain switch that forwards to outlet 2 and mirrors its state. Proposed upstream as an opt-in setting in wonjj6768/smartthings-zigbee-edge-drivers#68 (open). |
+| **Correct energy (kWh)** | The SPP02GIP reports a bogus SimpleMetering multiplier/divisor pair (a 0x200010 ratio). Upstream trusts it, so energy showed as billions of kWh (for example 61.63 kWh displayed as 12,924,846,384 kWh). This driver always uses ÷100 for this plug, as Zigbee2MQTT does. Upstream has the same fix since wonjj6768/smartthings-zigbee-edge-drivers#26. |
+| **Quieter, adjustable reporting** | Defaults: voltage on a 3 V change (at most once a minute), power on 5 W (the SmartThings default), current on 50 mA (Zigbee2MQTT's value for this plug), each with a 10-minute heartbeat. Upstream originally reported every 1 W / 1 mA / 1 V, up to every 5 s, which flooded device history. The thresholds and the minimum interval are adjustable in device Settings (upstream has had per-device reporting settings too since wonjj6768/smartthings-zigbee-edge-drivers#39). The SPP02GIP firmware ignores the configured change threshold, so this driver also applies it itself: a reading within the threshold of the last one shown is dropped, except for a 10-minute heartbeat. Upstream doesn't filter readings in the driver. |
+| **Per-outlet Auto Off Timer** | An *Auto Off Timer* control (minutes, 0–720) on each outlet and on the Outlet 2 device, also usable in routines. Setting it turns the outlet on, and the plug itself turns it off again after that time, so the timer keeps running if the hub restarts. Upstream has no timer for this plug. (Its countdown command for other plugs never reached the plug, wonjj6768/smartthings-zigbee-edge-drivers#29; fixed in #30.) |
 | **No "Last Power Response Time" tile** | Upstream shows it as text, and Edge drivers only know UTC (they can't read the location's time zone), so it displayed the wrong time. The app's History tab shows the same report times, in local time. |
-| **Reconfigure on driver switch** | Switching a device to this driver re-applies its reporting configuration and marks it provisioned. The default handler did neither for this driver. |
+| **Reconfigure on driver switch** | Switching a device to this driver re-applies its reporting configuration and marks it provisioned. The default handler did neither for this driver. Upstream does the same since its 2026-10-06 release. |
 
 All other devices behave exactly as they do upstream.
 
@@ -25,7 +25,9 @@ All other devices behave exactly as they do upstream.
   measure the **total of both outlets**. No driver can split this per outlet.
 - **Outlet 2 child device.** The setting *Outlet 2 as separate device* (on by default) creates a device named
   `<plug name> Outlet 2`. Turning the setting off removes it. The parent's `switch2` component keeps working
-  either way, so existing routines that target it are unaffected.
+  either way, so existing routines that target it are unaffected. While the setting is on, an Outlet 2 device
+  deleted in the app comes back at the next hub or driver restart, so use the setting to remove it. Turning the
+  setting on and off quickly is fine: the driver checks again after 10 seconds and settles within about 30.
 - **Reporting settings** (device → ⋮ → Settings): *Power report threshold* (1–100 W, default 5),
   *Current report threshold* (10–1000 mA, default 50), *Voltage report threshold* (1–20 V, default 3) and
   *Minimum report interval* for power and current (1–300 s, default 5). Changes are sent to the plug immediately.
