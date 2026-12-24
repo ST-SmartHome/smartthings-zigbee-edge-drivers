@@ -1312,7 +1312,7 @@ local driver_template = {
 
       local preset = get_preset(device)
       if definition ~= nil and type(definition.preferences_changed) == TYPE_FUNCTION then
-        definition.preferences_changed(device, args.old_st_store.preferences)
+        definition.preferences_changed(device, args.old_st_store.preferences, driver)
       end
       if preset then
         preset:apply_preferences_changed(device, args.old_st_store.preferences)
